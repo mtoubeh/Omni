@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-  <title>Daily Tasks & Quotas</title>
+  <title>Daily Tasks</title>
   <style>
     :root {
       --bg: #121212;
@@ -121,8 +121,9 @@
     .add-form {
       display: flex;
       gap: 8px;
-      margin-bottom: 12px;
+      margin-bottom: 10px;
       flex-wrap: wrap;
+      align-items: center;
     }
 
     input[type="text"],
@@ -143,11 +144,41 @@
 
     .add-form input[type="text"] {
       flex: 1;
-      min-width: 150px;
+      min-width: 160px;
     }
 
-    .add-form input[type="number"] {
+    .accum-options {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-bottom: 12px;
+      font-size: 0.84rem;
+      color: var(--text-muted);
+    }
+
+    .toggle-label {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      cursor: pointer;
+      color: var(--text);
+    }
+
+    .accum-increment-wrap {
+      display: none;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .accum-increment-wrap.active {
+      display: inline-flex;
+    }
+
+    .accum-increment-wrap input[type="number"] {
       width: 78px;
+      padding: 6px 8px;
+      font-size: 0.85rem;
     }
 
     .task-list {
@@ -222,7 +253,7 @@
       gap: 8px;
       align-items: center;
       flex-wrap: wrap;
-      margin-top: 3px;
+      margin-top: 4px;
       font-size: 0.78rem;
       color: var(--text-muted);
     }
@@ -352,37 +383,33 @@
     </div>
   </header>
 
-  <!-- 1. Accumulating Quotas -->
+  <!-- 1. Daily Resetting Tasks (optional accumulation) -->
   <section>
     <div class="section-header">
-      <h2>1. Accumulating Quotas</h2>
-      <span class="section-sub">Rolls over missed days</span>
-    </div>
-    <form class="add-form" id="quotaForm">
-      <input type="text" id="quotaTitle" placeholder="Task (e.g., Review Anki cards)" required>
-      <input type="number" id="quotaDaily" placeholder="Daily" min="1" value="15" required>
-      <button type="submit" class="primary">Add</button>
-    </form>
-    <div class="task-list" id="quotaList"></div>
-  </section>
-
-  <!-- 2. Daily Resetting Tasks -->
-  <section>
-    <div class="section-header">
-      <h2>2. Daily Resetting Tasks</h2>
-      <span class="section-sub">Unchecks at midnight</span>
+      <h2>1. Daily Resetting Tasks</h2>
+      <span class="section-sub">Unchecks at midnight; optional quota rollover</span>
     </div>
     <form class="add-form" id="dailyForm">
-      <input type="text" id="dailyTitle" placeholder="New daily task..." required>
+      <input type="text" id="dailyTitle" placeholder="New daily task (e.g., Review Anki cards)..." required>
       <button type="submit" class="primary">Add</button>
     </form>
+    <div class="accum-options">
+      <label class="toggle-label">
+        <input type="checkbox" id="dailyAccumulate">
+        <span>Accumulate missed quota</span>
+      </label>
+      <span class="accum-increment-wrap" id="accumIncrementWrap">
+        <label for="dailyIncrement">Daily amount:</label>
+        <input type="number" id="dailyIncrement" min="1" value="15">
+      </span>
+    </div>
     <div class="task-list" id="dailyList"></div>
   </section>
 
-  <!-- 3. Permanent Tasks -->
+  <!-- 2. Permanent Tasks -->
   <section>
     <div class="section-header">
-      <h2>3. Permanent Tasks</h2>
+      <h2>2. Permanent Tasks</h2>
       <span class="section-sub">Stays until checked off</span>
     </div>
     <form class="add-form" id="permForm">
@@ -428,19 +455,55 @@
       const today = getTodayStr();
       return {
         lastOpenedDate: today,
-        quotas: [
-          {
-            id: genId(),
-            title: 'Review Anki cards',
-            dailyIncrement: 15,
-            currentDue: 15,
-            lastCheckedDate: today,
-            checkedToday: false,
-            subtasks: []
-          }
-        ],
         dailyTasks: [],
         permanentTasks: []
+      };
+    }
+
+    function normalizeDailyTask(t, today) {
+      const inc = Math.max(1, parseInt(t.dailyIncrement, 10) || 15);
+      const accumulate = Boolean(t.accumulate);
+      return {
+        id: t.id || genId(),
+        title: t.title || 'Untitled',
+        completed: Boolean(t.completed),
+        overdue: Boolean(t.overdue),
+        lastResetDate: t.lastResetDate || t.lastCheckedDate || today,
+        accumulate,
+        dailyIncrement: inc,
+        currentDue: accumulate ? (typeof t.currentDue === 'number' ? t.currentDue : inc) : inc,
+        previousDue: typeof t.previousDue === 'number' ? t.previousDue : inc,
+        subtasks: Array.isArray(t.subtasks) ? t.subtasks : []
+      };
+    }
+
+    function migrateParsedState(parsed) {
+      const today = getTodayStr();
+      const daily = Array.isArray(parsed.dailyTasks) ? parsed.dailyTasks.map(t => normalizeDailyTask(t, today)) : [];
+
+      // Migrate legacy quotas array into dailyTasks with accumulate: true
+      if (Array.isArray(parsed.quotas)) {
+        for (const q of parsed.quotas) {
+          const inc = Math.max(1, parseInt(q.dailyIncrement, 10) || 15);
+          daily.push(normalizeDailyTask({
+            id: q.id,
+            title: q.title,
+            completed: Boolean(q.checkedToday),
+            overdue: !q.checkedToday && (q.currentDue || inc) > inc,
+            lastResetDate: q.lastCheckedDate || today,
+            accumulate: true,
+            dailyIncrement: inc,
+            currentDue: q.checkedToday ? 0 : (typeof q.currentDue === 'number' ? q.currentDue : inc),
+            previousDue: typeof q.previousDue === 'number' ? q.previousDue : inc,
+            subtasks: q.subtasks
+          }, today));
+        }
+      }
+
+      return {
+        lastOpenedDate: parsed.lastOpenedDate || today,
+        dailyTasks: daily,
+        permanentTasks: Array.isArray(parsed.permanentTasks) ? parsed.permanentTasks : []
       };
     }
 
@@ -451,12 +514,7 @@
         const raw = localStorage.getItem(STORAGE_KEY);
         if (!raw) return defaultData();
         const parsed = JSON.parse(raw);
-        return {
-          lastOpenedDate: parsed.lastOpenedDate || getTodayStr(),
-          quotas: Array.isArray(parsed.quotas) ? parsed.quotas : [],
-          dailyTasks: Array.isArray(parsed.dailyTasks) ? parsed.dailyTasks : [],
-          permanentTasks: Array.isArray(parsed.permanentTasks) ? parsed.permanentTasks : []
-        };
+        return migrateParsedState(parsed);
       } catch (e) {
         return defaultData();
       }
@@ -470,43 +528,28 @@
       const today = getTodayStr();
       let changed = false;
 
-      // 1. Accumulating Quotas
-      for (const q of state.quotas) {
-        const last = q.lastCheckedDate || today;
-        const diff = daysBetween(last, today);
-
-        if (diff > 0) {
-          if (q.checkedToday) {
-            q.currentDue = q.dailyIncrement;
-            q.checkedToday = false;
-            if (diff > 1) {
-              q.currentDue += (diff - 1) * q.dailyIncrement;
-            }
-          } else {
-            q.currentDue += diff * q.dailyIncrement;
-          }
-          if (Array.isArray(q.subtasks)) {
-            q.subtasks.forEach(s => s.completed = false);
-          }
-          q.lastCheckedDate = today;
-          changed = true;
-        }
-      }
-
-      // 2. Daily Resetting Tasks
       for (const t of state.dailyTasks) {
         const lastReset = t.lastResetDate || today;
         const diff = daysBetween(lastReset, today);
 
         if (diff > 0) {
-          if (!t.completed) {
-            t.overdue = true;
-          } else if (diff > 1) {
+          if (t.accumulate) {
+            const inc = Math.max(1, parseInt(t.dailyIncrement, 10) || 15);
+            if (t.completed) {
+              t.currentDue = inc + (diff > 1 ? (diff - 1) * inc : 0);
+            } else {
+              t.currentDue = (typeof t.currentDue === 'number' ? t.currentDue : inc) + diff * inc;
+            }
+            t.previousDue = t.currentDue;
+          }
+
+          if (!t.completed || diff > 1) {
             t.overdue = true;
           }
+
           t.completed = false;
           if (Array.isArray(t.subtasks)) {
-            t.subtasks.forEach(s => s.completed = false);
+            t.subtasks.forEach(s => { s.completed = false; });
           }
           t.lastResetDate = today;
           changed = true;
@@ -556,40 +599,8 @@
         year: 'numeric'
       });
 
-      renderQuotas();
       renderDailyTasks();
       renderPermanentTasks();
-    }
-
-    function renderQuotas() {
-      const list = document.getElementById('quotaList');
-      if (state.quotas.length === 0) {
-        list.innerHTML = `<div class="empty-state">No accumulating quotas yet.</div>`;
-        return;
-      }
-
-      list.innerHTML = state.quotas.map(q => {
-        const isDone = q.checkedToday;
-        const dueLabel = isDone ? `0 due today (${q.dailyIncrement} tomorrow)` : `${q.currentDue} due today`;
-        const badgeClass = isDone ? 'badge-done' : (q.currentDue > q.dailyIncrement ? 'badge-overdue' : 'badge-due');
-
-        return `
-          <div class="task-card ${isDone ? 'completed' : ''} ${!isDone && q.currentDue > q.dailyIncrement ? 'overdue' : ''}">
-            <div class="task-row">
-              <input type="checkbox" ${isDone ? 'checked' : ''} onchange="toggleQuota('${q.id}')">
-              <div class="task-main">
-                <div class="task-title">${escapeHtml(q.title)}</div>
-                <div class="task-meta">
-                  <span class="badge ${badgeClass}">${dueLabel}</span>
-                  <span>+${q.dailyIncrement}/day</span>
-                </div>
-              </div>
-              <button class="danger-text" onclick="deleteQuota('${q.id}')">Delete</button>
-            </div>
-            ${renderSubtasksHtml('quotas', q)}
-          </div>
-        `;
-      }).join('');
     }
 
     function renderDailyTasks() {
@@ -601,6 +612,23 @@
 
       list.innerHTML = state.dailyTasks.map(t => {
         const isOverdue = t.overdue && !t.completed;
+        const badges = [];
+
+        if (isOverdue) {
+          badges.push(`<span class="badge badge-overdue">Overdue</span>`);
+        }
+
+        if (t.accumulate) {
+          const inc = t.dailyIncrement || 15;
+          if (t.completed) {
+            badges.push(`<span class="badge badge-done">0 due today (${inc} tomorrow)</span>`);
+          } else {
+            const due = typeof t.currentDue === 'number' ? t.currentDue : inc;
+            const cls = due > inc ? 'badge-overdue' : 'badge-due';
+            badges.push(`<span class="badge ${cls}">${due} due today</span>`);
+          }
+          badges.push(`<span>+${inc}/day</span>`);
+        }
 
         return `
           <div class="task-card ${t.completed ? 'completed' : ''} ${isOverdue ? 'overdue' : ''}">
@@ -608,7 +636,7 @@
               <input type="checkbox" ${t.completed ? 'checked' : ''} onchange="toggleDailyTask('${t.id}')">
               <div class="task-main">
                 <div class="task-title">${escapeHtml(t.title)}</div>
-                ${isOverdue ? `<div class="task-meta"><span class="badge badge-overdue">Overdue</span></div>` : ''}
+                ${badges.length ? `<div class="task-meta">${badges.join('')}</div>` : ''}
               </div>
               <button class="danger-text" onclick="deleteTask('dailyTasks', '${t.id}')">Delete</button>
             </div>
@@ -640,34 +668,20 @@
     }
 
     // --- Actions ---
-    window.toggleQuota = function(id) {
-      const q = state.quotas.find(item => item.id === id);
-      if (!q) return;
-      q.checkedToday = !q.checkedToday;
-      q.lastCheckedDate = getTodayStr();
-      if (q.checkedToday) {
-        q.previousDue = q.currentDue;
-        q.currentDue = 0;
-      } else {
-        q.currentDue = q.previousDue || q.dailyIncrement;
-      }
-      saveState();
-      render();
-    };
-
-    window.deleteQuota = function(id) {
-      state.quotas = state.quotas.filter(item => item.id !== id);
-      saveState();
-      render();
-    };
-
     window.toggleDailyTask = function(id) {
       const t = state.dailyTasks.find(item => item.id === id);
       if (!t) return;
       t.completed = !t.completed;
       if (t.completed) {
         t.overdue = false;
+        if (t.accumulate) {
+          t.previousDue = t.currentDue;
+          t.currentDue = 0;
+        }
+      } else if (t.accumulate) {
+        t.currentDue = t.previousDue || t.dailyIncrement || 15;
       }
+      t.lastResetDate = getTodayStr();
       saveState();
       render();
     };
@@ -719,26 +733,10 @@
     };
 
     // --- Form Listeners ---
-    document.getElementById('quotaForm').addEventListener('submit', e => {
-      e.preventDefault();
-      const titleInput = document.getElementById('quotaTitle');
-      const dailyInput = document.getElementById('quotaDaily');
-      const title = titleInput.value.trim();
-      const daily = Math.max(1, parseInt(dailyInput.value, 10) || 1);
-      if (!title) return;
-
-      state.quotas.push({
-        id: genId(),
-        title,
-        dailyIncrement: daily,
-        currentDue: daily,
-        lastCheckedDate: getTodayStr(),
-        checkedToday: false,
-        subtasks: []
-      });
-      titleInput.value = '';
-      saveState();
-      render();
+    const accumCheckbox = document.getElementById('dailyAccumulate');
+    const accumWrap = document.getElementById('accumIncrementWrap');
+    accumCheckbox.addEventListener('change', () => {
+      accumWrap.classList.toggle('active', accumCheckbox.checked);
     });
 
     document.getElementById('dailyForm').addEventListener('submit', e => {
@@ -747,15 +745,25 @@
       const title = input.value.trim();
       if (!title) return;
 
+      const accumulate = accumCheckbox.checked;
+      const inc = Math.max(1, parseInt(document.getElementById('dailyIncrement').value, 10) || 15);
+
       state.dailyTasks.push({
         id: genId(),
         title,
         completed: false,
         overdue: false,
         lastResetDate: getTodayStr(),
+        accumulate,
+        dailyIncrement: inc,
+        currentDue: inc,
+        previousDue: inc,
         subtasks: []
       });
+
       input.value = '';
+      accumCheckbox.checked = false;
+      accumWrap.classList.remove('active');
       saveState();
       render();
     });
@@ -804,12 +812,7 @@
         try {
           const imported = JSON.parse(ev.target.result);
           if (!imported || typeof imported !== 'object') throw new Error('Invalid format');
-          state = {
-            lastOpenedDate: imported.lastOpenedDate || getTodayStr(),
-            quotas: Array.isArray(imported.quotas) ? imported.quotas : [],
-            dailyTasks: Array.isArray(imported.dailyTasks) ? imported.dailyTasks : [],
-            permanentTasks: Array.isArray(imported.permanentTasks) ? imported.permanentTasks : []
-          };
+          state = migrateParsedState(imported);
           runDailyRollover();
           saveState();
           render();
