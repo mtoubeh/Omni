@@ -246,23 +246,6 @@
       transform: none;
     }
 
-    .task-move-controls {
-      display: flex;
-      gap: 4px;
-    }
-
-    .task-move-controls button {
-      padding: 5px 8px;
-      line-height: 1;
-      font-size: 0.76rem;
-      white-space: nowrap;
-    }
-
-    .task-move-controls button:disabled {
-      opacity: 0.4;
-      cursor: default;
-    }
-
     input[type="checkbox"] {
       appearance: none;
       -webkit-appearance: none;
@@ -439,7 +422,7 @@
   <section>
     <div class="section-header">
       <h2>1. Daily Resetting Tasks</h2>
-      <span class="section-sub">Unchecks at midnight; optional quota rollover · Drag the grip or use arrows to reorder</span>
+      <span class="section-sub">Unchecks at midnight; optional quota rollover · Drag the grip to reorder</span>
     </div>
     <form class="add-form" id="dailyForm">
       <input type="text" id="dailyTitle" placeholder="New daily task" required>
@@ -462,7 +445,7 @@
   <section>
     <div class="section-header">
       <h2>2. Permanent Tasks</h2>
-      <span class="section-sub">Stays until checked off · Drag the grip or use arrows to reorder</span>
+      <span class="section-sub">Stays until checked off · Drag the grip to reorder</span>
     </div>
     <form class="add-form" id="permForm">
       <input type="text" id="permTitle" placeholder="New one-off task..." required>
@@ -641,15 +624,6 @@
       `;
     }
 
-    function renderTaskMoveControls(listName, tasks, task, index) {
-      return `
-        <div class="task-move-controls">
-          <button type="button" aria-label="Move task up" title="Move up" ${index === 0 ? 'disabled' : ''} onclick="moveTask('${listName}', '${task.id}', -1)">↑ Up</button>
-          <button type="button" aria-label="Move task down" title="Move down" ${index === tasks.length - 1 ? 'disabled' : ''} onclick="moveTask('${listName}', '${task.id}', 1)">↓ Down</button>
-        </div>
-      `;
-    }
-
     function renderTaskDragHandle() {
       return `<button type="button" class="task-drag-handle" aria-label="Drag to reorder task" title="Drag to reorder">⠿</button>`;
     }
@@ -674,7 +648,7 @@
         return;
       }
 
-      list.innerHTML = state.dailyTasks.map((t, index) => {
+      list.innerHTML = state.dailyTasks.map(t => {
         const isOverdue = t.overdue && !t.completed;
         const badges = [];
 
@@ -703,7 +677,6 @@
                 <div class="task-title">${escapeHtml(t.title)}</div>
                 ${badges.length ? `<div class="task-meta">${badges.join('')}</div>` : ''}
               </div>
-              ${renderTaskMoveControls('dailyTasks', state.dailyTasks, t, index)}
               <button class="danger-text" onclick="deleteTask('dailyTasks', '${t.id}')">Delete</button>
             </div>
             ${renderSubtasksHtml('dailyTasks', t)}
@@ -719,7 +692,7 @@
         return;
       }
 
-      list.innerHTML = state.permanentTasks.map((t, index) => `
+      list.innerHTML = state.permanentTasks.map(t => `
         <div class="task-card ${t.completed ? 'completed' : ''}" data-task-id="${escapeHtml(t.id)}">
           <div class="task-row">
             <input type="checkbox" ${t.completed ? 'checked' : ''} onchange="togglePermanentTask('${t.id}')">
@@ -727,7 +700,6 @@
             <div class="task-main">
               <div class="task-title">${escapeHtml(t.title)}</div>
             </div>
-            ${renderTaskMoveControls('permanentTasks', state.permanentTasks, t, index)}
             <button class="danger-text" onclick="deleteTask('permanentTasks', '${t.id}')">Delete</button>
           </div>
           ${renderSubtasksHtml('permanentTasks', t)}
@@ -764,18 +736,6 @@
 
     window.deleteTask = function(listName, id) {
       state[listName] = state[listName].filter(item => item.id !== id);
-      saveState();
-      render();
-    };
-
-    window.moveTask = function(listName, id, direction) {
-      const tasks = state[listName];
-      if (!Array.isArray(tasks) || ![-1, 1].includes(direction)) return;
-      const index = tasks.findIndex(item => item.id === id);
-      const targetIndex = index + direction;
-      if (index < 0 || targetIndex < 0 || targetIndex >= tasks.length) return;
-
-      [tasks[index], tasks[targetIndex]] = [tasks[targetIndex], tasks[index]];
       saveState();
       render();
     };
