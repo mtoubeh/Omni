@@ -1,0 +1,846 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Daily Tasks & Quotas</title>
+  <style>
+    :root {
+      --bg: #121212;
+      --surface: #1e1e1e;
+      --surface-hover: #282828;
+      --text: #e0e0e0;
+      --text-muted: #9e9e9e;
+      --border: #333333;
+      --accent: #64b5f6;
+      --success: #81c784;
+      --danger: #e57373;
+      --danger-bg: rgba(229, 115, 115, 0.14);
+      --danger-border: #c62828;
+      --radius: 10px;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      background-color: var(--bg);
+      color: var(--text);
+      line-height: 1.45;
+      padding: 16px 14px 48px;
+      max-width: 680px;
+      margin: 0 auto;
+    }
+
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 20px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--border);
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    h1 {
+      font-size: 1.35rem;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+
+    .date-label {
+      font-size: 0.85rem;
+      color: var(--text-muted);
+    }
+
+    .backup-controls {
+      display: flex;
+      gap: 8px;
+    }
+
+    button {
+      background-color: var(--surface);
+      color: var(--text);
+      border: 1px solid var(--border);
+      padding: 7px 12px;
+      border-radius: 7px;
+      font-size: 0.85rem;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background-color 0.15s, border-color 0.15s;
+    }
+
+    button:active {
+      background-color: var(--surface-hover);
+      transform: scale(0.98);
+    }
+
+    button.primary {
+      background-color: var(--accent);
+      color: #0d1b2a;
+      border-color: var(--accent);
+      font-weight: 600;
+    }
+
+    button.danger-text {
+      color: var(--danger);
+      border-color: transparent;
+      background: transparent;
+      padding: 4px 8px;
+      font-size: 0.8rem;
+    }
+
+    section {
+      margin-bottom: 28px;
+    }
+
+    .section-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      margin-bottom: 10px;
+    }
+
+    h2 {
+      font-size: 1.05rem;
+      font-weight: 600;
+      color: var(--accent);
+    }
+
+    .section-sub {
+      font-size: 0.78rem;
+      color: var(--text-muted);
+    }
+
+    .add-form {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 12px;
+      flex-wrap: wrap;
+    }
+
+    input[type="text"],
+    input[type="number"] {
+      background-color: var(--surface);
+      color: var(--text);
+      border: 1px solid var(--border);
+      padding: 9px 11px;
+      border-radius: 7px;
+      font-size: 0.92rem;
+      outline: none;
+    }
+
+    input[type="text"]:focus,
+    input[type="number"]:focus {
+      border-color: var(--accent);
+    }
+
+    .add-form input[type="text"] {
+      flex: 1;
+      min-width: 150px;
+    }
+
+    .add-form input[type="number"] {
+      width: 78px;
+    }
+
+    .task-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .task-card {
+      background-color: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 12px;
+      transition: border-color 0.2s, background-color 0.2s;
+    }
+
+    .task-card.overdue {
+      background-color: var(--danger-bg);
+      border-color: var(--danger-border);
+    }
+
+    .task-card.completed .task-title {
+      text-decoration: line-through;
+      color: var(--text-muted);
+    }
+
+    .task-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    input[type="checkbox"] {
+      appearance: none;
+      -webkit-appearance: none;
+      width: 22px;
+      height: 22px;
+      min-width: 22px;
+      border: 2px solid var(--text-muted);
+      border-radius: 6px;
+      background: transparent;
+      cursor: pointer;
+      display: grid;
+      place-content: center;
+    }
+
+    input[type="checkbox"]:checked {
+      background-color: var(--success);
+      border-color: var(--success);
+    }
+
+    input[type="checkbox"]:checked::after {
+      content: "✓";
+      color: #121212;
+      font-size: 14px;
+      font-weight: 900;
+      line-height: 1;
+    }
+
+    .task-main {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .task-title {
+      font-size: 0.96rem;
+      word-break: break-word;
+    }
+
+    .task-meta {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      flex-wrap: wrap;
+      margin-top: 3px;
+      font-size: 0.78rem;
+      color: var(--text-muted);
+    }
+
+    .badge {
+      padding: 2px 7px;
+      border-radius: 99px;
+      font-weight: 600;
+      font-size: 0.72rem;
+    }
+
+    .badge-overdue {
+      background-color: var(--danger);
+      color: #121212;
+    }
+
+    .badge-due {
+      background-color: rgba(100, 181, 246, 0.18);
+      color: var(--accent);
+    }
+
+    .badge-done {
+      background-color: rgba(129, 199, 132, 0.18);
+      color: var(--success);
+    }
+
+    .subtasks-container {
+      margin-top: 10px;
+      padding-left: 28px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .subtask-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.88rem;
+    }
+
+    .subtask-row input[type="checkbox"] {
+      width: 18px;
+      height: 18px;
+      min-width: 18px;
+      border-radius: 5px;
+    }
+
+    .subtask-row input[type="checkbox"]:checked::after {
+      font-size: 12px;
+    }
+
+    .subtask-title {
+      flex: 1;
+      word-break: break-word;
+    }
+
+    .subtask-row.completed .subtask-title {
+      text-decoration: line-through;
+      color: var(--text-muted);
+    }
+
+    .add-subtask-row {
+      display: flex;
+      gap: 6px;
+      margin-top: 8px;
+      padding-left: 28px;
+    }
+
+    .add-subtask-row input {
+      flex: 1;
+      padding: 6px 9px;
+      font-size: 0.84rem;
+    }
+
+    .add-subtask-row button {
+      padding: 5px 10px;
+      font-size: 0.8rem;
+    }
+
+    .empty-state {
+      text-align: center;
+      color: var(--text-muted);
+      font-size: 0.85rem;
+      padding: 16px;
+      border: 1px dashed var(--border);
+      border-radius: var(--radius);
+    }
+
+    #importFile {
+      display: none;
+    }
+
+    .toast {
+      position: fixed;
+      bottom: 20px;
+      left: 50%;
+      transform: translateX(-50%);
+      background-color: #323232;
+      color: #fff;
+      padding: 9px 16px;
+      border-radius: 8px;
+      font-size: 0.85rem;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s;
+      z-index: 100;
+    }
+
+    .toast.show {
+      opacity: 1;
+    }
+  </style>
+</head>
+<body>
+
+  <header>
+    <div>
+      <h1>Daily Task Manager</h1>
+      <div class="date-label" id="todayDisplay"></div>
+    </div>
+    <div class="backup-controls">
+      <button id="exportBtn" title="Export JSON backup">Export</button>
+      <button id="importBtn" title="Import JSON backup">Import</button>
+      <input type="file" id="importFile" accept=".json,application/json">
+    </div>
+  </header>
+
+  <!-- 1. Accumulating Quotas -->
+  <section>
+    <div class="section-header">
+      <h2>1. Accumulating Quotas</h2>
+      <span class="section-sub">Rolls over missed days</span>
+    </div>
+    <form class="add-form" id="quotaForm">
+      <input type="text" id="quotaTitle" placeholder="Task (e.g., Review Anki cards)" required>
+      <input type="number" id="quotaDaily" placeholder="Daily" min="1" value="15" required>
+      <button type="submit" class="primary">Add</button>
+    </form>
+    <div class="task-list" id="quotaList"></div>
+  </section>
+
+  <!-- 2. Daily Resetting Tasks -->
+  <section>
+    <div class="section-header">
+      <h2>2. Daily Resetting Tasks</h2>
+      <span class="section-sub">Unchecks at midnight</span>
+    </div>
+    <form class="add-form" id="dailyForm">
+      <input type="text" id="dailyTitle" placeholder="New daily task..." required>
+      <button type="submit" class="primary">Add</button>
+    </form>
+    <div class="task-list" id="dailyList"></div>
+  </section>
+
+  <!-- 3. Permanent Tasks -->
+  <section>
+    <div class="section-header">
+      <h2>3. Permanent Tasks</h2>
+      <span class="section-sub">Stays until checked off</span>
+    </div>
+    <form class="add-form" id="permForm">
+      <input type="text" id="permTitle" placeholder="New one-off task..." required>
+      <button type="submit" class="primary">Add</button>
+    </form>
+    <div class="task-list" id="permList"></div>
+  </section>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    const STORAGE_KEY = 'daily_task_manager_v1';
+
+    // Returns local calendar date as YYYY-MM-DD
+    function getTodayStr() {
+      const now = new Date();
+      const y = now.getFullYear();
+      const m = String(now.getMonth() + 1).padStart(2, '0');
+      const d = String(now.getDate()).padStart(2, '0');
+      return `${y}-${m}-${d}`;
+    }
+
+    // Whole calendar days difference between dateA and dateB (dateB - dateA)
+    function daysBetween(dateStrA, dateStrB) {
+      const [y1, m1, d1] = dateStrA.split('-').map(Number);
+      const [y2, m2, d2] = dateStrB.split('-').map(Number);
+      const utcA = Date.UTC(y1, m1 - 1, d1);
+      const utcB = Date.UTC(y2, m2 - 1, d2);
+      return Math.round((utcB - utcA) / 86400000);
+    }
+
+    function genId() {
+      return Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+    }
+
+    function showToast(msg) {
+      const toast = document.getElementById('toast');
+      toast.textContent = msg;
+      toast.classList.add('show');
+      setTimeout(() => toast.classList.remove('show'), 2200);
+    }
+
+    function defaultData() {
+      const today = getTodayStr();
+      return {
+        lastOpenedDate: today,
+        quotas: [
+          {
+            id: genId(),
+            title: 'Review Anki cards',
+            dailyIncrement: 15,
+            currentDue: 15,
+            lastCheckedDate: today,
+            checkedToday: false
+          }
+        ],
+        dailyTasks: [],
+        permanentTasks: []
+      };
+    }
+
+    let state = loadState();
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return defaultData();
+        const parsed = JSON.parse(raw);
+        return {
+          lastOpenedDate: parsed.lastOpenedDate || getTodayStr(),
+          quotas: Array.isArray(parsed.quotas) ? parsed.quotas : [],
+          dailyTasks: Array.isArray(parsed.dailyTasks) ? parsed.dailyTasks : [],
+          permanentTasks: Array.isArray(parsed.permanentTasks) ? parsed.permanentTasks : []
+        };
+      } catch (e) {
+        return defaultData();
+      }
+    }
+
+    function saveState() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    }
+
+    // Check if calendar midnight passed and roll over quotas / daily tasks
+    function runDailyRollover() {
+      const today = getTodayStr();
+      let changed = false;
+
+      // 1. Accumulating Quotas
+      for (const q of state.quotas) {
+        const last = q.lastCheckedDate || today;
+        const diff = daysBetween(last, today);
+
+        if (diff > 0) {
+          if (q.checkedToday) {
+            // Yesterday was completed -> reset to dailyIncrement for today
+            q.currentDue = q.dailyIncrement;
+            q.checkedToday = false;
+            // If more than 1 day passed since checking, add missed days
+            if (diff > 1) {
+              q.currentDue += (diff - 1) * q.dailyIncrement;
+            }
+          } else {
+            // Missed day(s) without completing -> add daily increment per missed day
+            q.currentDue += diff * q.dailyIncrement;
+          }
+          q.lastCheckedDate = today;
+          changed = true;
+        }
+      }
+
+      // 2. Daily Resetting Tasks
+      for (const t of state.dailyTasks) {
+        const lastReset = t.lastResetDate || today;
+        const diff = daysBetween(lastReset, today);
+
+        if (diff > 0) {
+          // If it wasn't completed before midnight, mark Overdue
+          if (!t.completed) {
+            t.overdue = true;
+          } else if (diff > 1) {
+            // Completed on an earlier day, then missed at least one full day
+            t.overdue = true;
+          }
+          // Uncheck main task and all subtasks at midnight
+          t.completed = false;
+          if (Array.isArray(t.subtasks)) {
+            t.subtasks.forEach(s => s.completed = false);
+          }
+          t.lastResetDate = today;
+          changed = true;
+        }
+      }
+
+      if (state.lastOpenedDate !== today) {
+        state.lastOpenedDate = today;
+        changed = true;
+      }
+
+      if (changed) saveState();
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function render() {
+      const today = new Date();
+      document.getElementById('todayDisplay').textContent = today.toLocaleDateString(undefined, {
+        weekday: 'short',
+        month: 'short',
+        day: 'numeric',
+        year: 'numeric'
+      });
+
+      renderQuotas();
+      renderDailyTasks();
+      renderPermanentTasks();
+    }
+
+    function renderQuotas() {
+      const list = document.getElementById('quotaList');
+      if (state.quotas.length === 0) {
+        list.innerHTML = `<div class="empty-state">No accumulating quotas yet.</div>`;
+        return;
+      }
+
+      list.innerHTML = state.quotas.map(q => {
+        const isDone = q.checkedToday;
+        const dueLabel = isDone ? `0 due today (${q.dailyIncrement} tomorrow)` : `${q.currentDue} due today`;
+        const badgeClass = isDone ? 'badge-done' : (q.currentDue > q.dailyIncrement ? 'badge-overdue' : 'badge-due');
+
+        return `
+          <div class="task-card ${isDone ? 'completed' : ''} ${!isDone && q.currentDue > q.dailyIncrement ? 'overdue' : ''}">
+            <div class="task-row">
+              <input type="checkbox" ${isDone ? 'checked' : ''} onchange="toggleQuota('${q.id}')">
+              <div class="task-main">
+                <div class="task-title">${escapeHtml(q.title)}</div>
+                <div class="task-meta">
+                  <span class="badge ${badgeClass}">${dueLabel}</span>
+                  <span>+${q.dailyIncrement}/day</span>
+                </div>
+              </div>
+              <button class="danger-text" onclick="deleteQuota('${q.id}')">Delete</button>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function renderDailyTasks() {
+      const list = document.getElementById('dailyList');
+      if (state.dailyTasks.length === 0) {
+        list.innerHTML = `<div class="empty-state">No daily resetting tasks yet.</div>`;
+        return;
+      }
+
+      list.innerHTML = state.dailyTasks.map(t => {
+        const isOverdue = t.overdue && !t.completed;
+        const subtasksHtml = (t.subtasks || []).map(s => `
+          <div class="subtask-row ${s.completed ? 'completed' : ''}">
+            <input type="checkbox" ${s.completed ? 'checked' : ''} onchange="toggleSubtask('dailyTasks', '${t.id}', '${s.id}')">
+            <span class="subtask-title">${escapeHtml(s.title)}</span>
+            <button class="danger-text" onclick="deleteSubtask('dailyTasks', '${t.id}', '${s.id}')">×</button>
+          </div>
+        `).join('');
+
+        return `
+          <div class="task-card ${t.completed ? 'completed' : ''} ${isOverdue ? 'overdue' : ''}">
+            <div class="task-row">
+              <input type="checkbox" ${t.completed ? 'checked' : ''} onchange="toggleDailyTask('${t.id}')">
+              <div class="task-main">
+                <div class="task-title">${escapeHtml(t.title)}</div>
+                ${isOverdue ? `<div class="task-meta"><span class="badge badge-overdue">Overdue</span></div>` : ''}
+              </div>
+              <button class="danger-text" onclick="deleteTask('dailyTasks', '${t.id}')">Delete</button>
+            </div>
+            ${subtasksHtml ? `<div class="subtasks-container">${subtasksHtml}</div>` : ''}
+            <form class="add-subtask-row" onsubmit="addSubtask(event, 'dailyTasks', '${t.id}')">
+              <input type="text" placeholder="Add subtask..." required>
+              <button type="submit">+</button>
+            </form>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function renderPermanentTasks() {
+      const list = document.getElementById('permList');
+      if (state.permanentTasks.length === 0) {
+        list.innerHTML = `<div class="empty-state">No permanent tasks yet.</div>`;
+        return;
+      }
+
+      list.innerHTML = state.permanentTasks.map(t => {
+        const subtasksHtml = (t.subtasks || []).map(s => `
+          <div class="subtask-row ${s.completed ? 'completed' : ''}">
+            <input type="checkbox" ${s.completed ? 'checked' : ''} onchange="toggleSubtask('permanentTasks', '${t.id}', '${s.id}')">
+            <span class="subtask-title">${escapeHtml(s.title)}</span>
+            <button class="danger-text" onclick="deleteSubtask('permanentTasks', '${t.id}', '${s.id}')">×</button>
+          </div>
+        `).join('');
+
+        return `
+          <div class="task-card ${t.completed ? 'completed' : ''}">
+            <div class="task-row">
+              <input type="checkbox" ${t.completed ? 'checked' : ''} onchange="togglePermanentTask('${t.id}')">
+              <div class="task-main">
+                <div class="task-title">${escapeHtml(t.title)}</div>
+              </div>
+              <button class="danger-text" onclick="deleteTask('permanentTasks', '${t.id}')">Delete</button>
+            </div>
+            ${subtasksHtml ? `<div class="subtasks-container">${subtasksHtml}</div>` : ''}
+            <form class="add-subtask-row" onsubmit="addSubtask(event, 'permanentTasks', '${t.id}')">
+              <input type="text" placeholder="Add subtask..." required>
+              <button type="submit">+</button>
+            </form>
+          </div>
+        `;
+      }).join('');
+    }
+
+    // --- Actions ---
+    window.toggleQuota = function(id) {
+      const q = state.quotas.find(item => item.id === id);
+      if (!q) return;
+      q.checkedToday = !q.checkedToday;
+      q.lastCheckedDate = getTodayStr();
+      if (q.checkedToday) {
+        q.previousDue = q.currentDue;
+        q.currentDue = 0;
+      } else {
+        q.currentDue = q.previousDue || q.dailyIncrement;
+      }
+      saveState();
+      render();
+    };
+
+    window.deleteQuota = function(id) {
+      state.quotas = state.quotas.filter(item => item.id !== id);
+      saveState();
+      render();
+    };
+
+    window.toggleDailyTask = function(id) {
+      const t = state.dailyTasks.find(item => item.id === id);
+      if (!t) return;
+      t.completed = !t.completed;
+      if (t.completed) {
+        t.overdue = false;
+      }
+      saveState();
+      render();
+    };
+
+    window.togglePermanentTask = function(id) {
+      const t = state.permanentTasks.find(item => item.id === id);
+      if (!t) return;
+      t.completed = !t.completed;
+      saveState();
+      render();
+    };
+
+    window.deleteTask = function(listName, id) {
+      state[listName] = state[listName].filter(item => item.id !== id);
+      saveState();
+      render();
+    };
+
+    window.addSubtask = function(event, listName, taskId) {
+      event.preventDefault();
+      const input = event.target.querySelector('input');
+      const title = input.value.trim();
+      if (!title) return;
+      const task = state[listName].find(item => item.id === taskId);
+      if (!task) return;
+      if (!Array.isArray(task.subtasks)) task.subtasks = [];
+      task.subtasks.push({ id: genId(), title, completed: false });
+      input.value = '';
+      saveState();
+      render();
+    };
+
+    window.toggleSubtask = function(listName, taskId, subtaskId) {
+      const task = state[listName].find(item => item.id === taskId);
+      if (!task || !task.subtasks) return;
+      const sub = task.subtasks.find(s => s.id === subtaskId);
+      if (!sub) return;
+      sub.completed = !sub.completed;
+      saveState();
+      render();
+    };
+
+    window.deleteSubtask = function(listName, taskId, subtaskId) {
+      const task = state[listName].find(item => item.id === taskId);
+      if (!task || !task.subtasks) return;
+      task.subtasks = task.subtasks.filter(s => s.id !== subtaskId);
+      saveState();
+      render();
+    };
+
+    // --- Form Listeners ---
+    document.getElementById('quotaForm').addEventListener('submit', e => {
+      e.preventDefault();
+      const titleInput = document.getElementById('quotaTitle');
+      const dailyInput = document.getElementById('quotaDaily');
+      const title = titleInput.value.trim();
+      const daily = Math.max(1, parseInt(dailyInput.value, 10) || 1);
+      if (!title) return;
+
+      state.quotas.push({
+        id: genId(),
+        title,
+        dailyIncrement: daily,
+        currentDue: daily,
+        lastCheckedDate: getTodayStr(),
+        checkedToday: false
+      });
+      titleInput.value = '';
+      saveState();
+      render();
+    });
+
+    document.getElementById('dailyForm').addEventListener('submit', e => {
+      e.preventDefault();
+      const input = document.getElementById('dailyTitle');
+      const title = input.value.trim();
+      if (!title) return;
+
+      state.dailyTasks.push({
+        id: genId(),
+        title,
+        completed: false,
+        overdue: false,
+        lastResetDate: getTodayStr(),
+        subtasks: []
+      });
+      input.value = '';
+      saveState();
+      render();
+    });
+
+    document.getElementById('permForm').addEventListener('submit', e => {
+      e.preventDefault();
+      const input = document.getElementById('permTitle');
+      const title = input.value.trim();
+      if (!title) return;
+
+      state.permanentTasks.push({
+        id: genId(),
+        title,
+        completed: false,
+        subtasks: []
+      });
+      input.value = '';
+      saveState();
+      render();
+    });
+
+    // --- Backup Export / Import ---
+    document.getElementById('exportBtn').addEventListener('click', () => {
+      const dataStr = JSON.stringify(state, null, 2);
+      const blob = new Blob([dataStr], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `tasks-backup-${getTodayStr()}.json`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      showToast('Backup exported');
+    });
+
+    document.getElementById('importBtn').addEventListener('click', () => {
+      document.getElementById('importFile').click();
+    });
+
+    document.getElementById('importFile').addEventListener('change', e => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = ev => {
+        try {
+          const imported = JSON.parse(ev.target.result);
+          if (!imported || typeof imported !== 'object') throw new Error('Invalid format');
+          state = {
+            lastOpenedDate: imported.lastOpenedDate || getTodayStr(),
+            quotas: Array.isArray(imported.quotas) ? imported.quotas : [],
+            dailyTasks: Array.isArray(imported.dailyTasks) ? imported.dailyTasks : [],
+            permanentTasks: Array.isArray(imported.permanentTasks) ? imported.permanentTasks : []
+          };
+          runDailyRollover();
+          saveState();
+          render();
+          showToast('Backup imported successfully');
+        } catch (err) {
+          showToast('Error: Invalid JSON backup file');
+        }
+        e.target.value = '';
+      };
+      reader.readAsText(file);
+    });
+
+    // Initial boot + check rollover if app stays open past midnight
+    runDailyRollover();
+    render();
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) {
+        runDailyRollover();
+        render();
+      }
+    });
+  </script>
+</body>
+</html>
