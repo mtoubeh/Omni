@@ -198,6 +198,18 @@
       transition: border-color 0.2s, background-color 0.2s;
     }
 
+    .task-card.drag-placeholder {
+      visibility: hidden;
+    }
+
+    .task-card.drag-ghost {
+      position: fixed;
+      z-index: 1000;
+      pointer-events: none;
+      opacity: 0.9;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+    }
+
     .task-card.overdue {
       background-color: var(--danger-bg);
       border-color: var(--danger-border);
@@ -212,6 +224,26 @@
       display: flex;
       align-items: center;
       gap: 10px;
+    }
+
+    .task-drag-handle {
+      padding: 5px 2px;
+      color: var(--text-muted);
+      background: transparent;
+      border-color: transparent;
+      font-size: 1.15rem;
+      line-height: 1;
+      cursor: grab;
+      touch-action: none;
+      user-select: none;
+      -webkit-user-select: none;
+      flex: none;
+    }
+
+    .task-drag-handle:active {
+      cursor: grabbing;
+      background: transparent;
+      transform: none;
     }
 
     .task-move-controls {
@@ -407,7 +439,7 @@
   <section>
     <div class="section-header">
       <h2>1. Daily Resetting Tasks</h2>
-      <span class="section-sub">Unchecks at midnight; optional quota rollover · Use arrows to reorder</span>
+      <span class="section-sub">Unchecks at midnight; optional quota rollover · Drag the grip or use arrows to reorder</span>
     </div>
     <form class="add-form" id="dailyForm">
       <input type="text" id="dailyTitle" placeholder="New daily task" required>
@@ -430,7 +462,7 @@
   <section>
     <div class="section-header">
       <h2>2. Permanent Tasks</h2>
-      <span class="section-sub">Stays until checked off · Use arrows to reorder</span>
+      <span class="section-sub">Stays until checked off · Drag the grip or use arrows to reorder</span>
     </div>
     <form class="add-form" id="permForm">
       <input type="text" id="permTitle" placeholder="New one-off task..." required>
@@ -618,6 +650,10 @@
       `;
     }
 
+    function renderTaskDragHandle() {
+      return `<button type="button" class="task-drag-handle" aria-label="Drag to reorder task" title="Drag to reorder">⠿</button>`;
+    }
+
     function render() {
       const today = new Date();
       document.getElementById('todayDisplay').textContent = today.toLocaleDateString(undefined, {
@@ -659,9 +695,10 @@
         }
 
         return `
-          <div class="task-card ${t.completed ? 'completed' : ''} ${isOverdue ? 'overdue' : ''}">
+          <div class="task-card ${t.completed ? 'completed' : ''} ${isOverdue ? 'overdue' : ''}" data-task-id="${escapeHtml(t.id)}">
             <div class="task-row">
               <input type="checkbox" ${t.completed ? 'checked' : ''} onchange="toggleDailyTask('${t.id}')">
+              ${renderTaskDragHandle()}
               <div class="task-main">
                 <div class="task-title">${escapeHtml(t.title)}</div>
                 ${badges.length ? `<div class="task-meta">${badges.join('')}</div>` : ''}
@@ -683,9 +720,10 @@
       }
 
       list.innerHTML = state.permanentTasks.map((t, index) => `
-        <div class="task-card ${t.completed ? 'completed' : ''}">
+        <div class="task-card ${t.completed ? 'completed' : ''}" data-task-id="${escapeHtml(t.id)}">
           <div class="task-row">
             <input type="checkbox" ${t.completed ? 'checked' : ''} onchange="togglePermanentTask('${t.id}')">
+            ${renderTaskDragHandle()}
             <div class="task-main">
               <div class="task-title">${escapeHtml(t.title)}</div>
             </div>
@@ -741,6 +779,88 @@
       saveState();
       render();
     };
+
+    function setupTaskReordering() {
+      const lists = [
+        { element: document.getElementById('dailyList'), stateKey: 'dailyTasks' },
+        { element: document.getElementById('permList'), stateKey: 'permanentTasks' }
+      ];
+
+      for (const { element: list, stateKey } of lists) {
+        let drag = null;
+
+        list.addEventListener('pointerdown', event => {
+          const handle = event.target.closest('.task-drag-handle');
+          if (!handle || !event.isPrimary || event.button !== 0) return;
+
+          const card = handle.closest('.task-card');
+          if (!card) return;
+          drag = {
+            card,
+            pointerId: event.pointerId,
+            startX: event.clientX,
+            startY: event.clientY,
+            moved: false,
+            ghost: null
+          };
+          list.setPointerCapture(event.pointerId);
+        });
+
+        list.addEventListener('pointermove', event => {
+          if (!drag || drag.pointerId !== event.pointerId) return;
+          if (!drag.moved && Math.hypot(event.clientX - drag.startX, event.clientY - drag.startY) < 6) return;
+
+          if (!drag.moved) {
+            drag.moved = true;
+            const rect = drag.card.getBoundingClientRect();
+            drag.ghost = drag.card.cloneNode(true);
+            drag.ghost.classList.add('drag-ghost');
+            drag.ghost.style.width = `${rect.width}px`;
+            drag.ghost.style.height = `${rect.height}px`;
+            drag.ghost.style.left = `${rect.left}px`;
+            drag.ghost.style.top = `${rect.top}px`;
+            document.body.appendChild(drag.ghost);
+            drag.card.classList.add('drag-placeholder');
+          }
+
+          drag.ghost.style.transform = `translate(${event.clientX - drag.startX}px, ${event.clientY - drag.startY}px)`;
+          const target = document.elementFromPoint(event.clientX, event.clientY)?.closest('.task-card');
+          if (!target || target === drag.card || target.parentElement !== list) return;
+
+          const targetRect = target.getBoundingClientRect();
+          const insertBefore = event.clientY < targetRect.top + targetRect.height / 2;
+          if (insertBefore && drag.card.nextElementSibling !== target) {
+            list.insertBefore(drag.card, target);
+          } else if (!insertBefore && target.nextElementSibling !== drag.card) {
+            list.insertBefore(drag.card, target.nextElementSibling);
+          }
+        });
+
+        const finishDrag = event => {
+          if (!drag || drag.pointerId !== event.pointerId) return;
+          const { card, moved, ghost } = drag;
+          drag = null;
+          ghost?.remove();
+          card.classList.remove('drag-placeholder');
+          if (!moved) return;
+
+          const tasksById = new Map(state[stateKey].map(task => [String(task.id), task]));
+          const reorderedTasks = [...list.querySelectorAll(':scope > .task-card')]
+            .map(taskCard => tasksById.get(taskCard.dataset.taskId));
+          if (reorderedTasks.length !== state[stateKey].length || reorderedTasks.includes(undefined)) {
+            render();
+            return;
+          }
+
+          state[stateKey] = reorderedTasks;
+          saveState();
+          render();
+        };
+
+        list.addEventListener('pointerup', finishDrag);
+        list.addEventListener('pointercancel', finishDrag);
+      }
+    }
 
     window.addSubtask = function(event, listName, taskId) {
       event.preventDefault();
@@ -867,6 +987,7 @@
       reader.readAsText(file);
     });
 
+    setupTaskReordering();
     runDailyRollover();
     render();
     document.addEventListener('visibilitychange', () => {
