@@ -998,6 +998,14 @@
     };
 
     window.deleteTask = function(listName, id) {
+      const task = state[listName].find(item => item.id === id);
+      if (!task) return;
+      const subtaskCount = (task.subtasks || []).length;
+      const detail = subtaskCount > 0
+        ? ` This will also delete ${subtaskCount} subtask${subtaskCount === 1 ? '' : 's'}.`
+        : '';
+      if (!window.confirm(`Delete "${task.title}"?${detail}`)) return;
+
       state[listName] = state[listName].filter(item => item.id !== id);
       saveState();
       render();
@@ -1169,6 +1177,10 @@
     window.deleteSubtask = function(listName, taskId, subtaskId) {
       const task = state[listName].find(item => item.id === taskId);
       if (!task || !task.subtasks) return;
+      const subtask = task.subtasks.find(s => s.id === subtaskId);
+      if (!subtask) return;
+      if (!window.confirm(`Delete subtask "${subtask.title}"?`)) return;
+
       task.subtasks = task.subtasks.filter(s => s.id !== subtaskId);
       saveState();
       render();
