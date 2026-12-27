@@ -1,10 +1,12 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <link rel="manifest" href="manifest.json">
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-  <title>Daily Tasks</title>
+  <title>Omni</title>
+  <link rel="manifest" href="manifest.json">
+  <meta name="apple-mobile-web-app-title" content="Omni">
+  <meta name="theme-color" content="#121212">
   <style>
     :root {
       --bg: #121212;
@@ -374,7 +376,7 @@
 
   <header>
     <div>
-      <h1>Daily Task Manager</h1>
+      <h1>Omni</h1>
       <div class="date-label" id="todayDisplay"></div>
     </div>
     <div class="backup-controls">
@@ -482,7 +484,6 @@
       const today = getTodayStr();
       const daily = Array.isArray(parsed.dailyTasks) ? parsed.dailyTasks.map(t => normalizeDailyTask(t, today)) : [];
 
-      // Migrate legacy quotas array into dailyTasks with accumulate: true
       if (Array.isArray(parsed.quotas)) {
         for (const q of parsed.quotas) {
           const inc = Math.max(1, parseInt(q.dailyIncrement, 10) || 15);
@@ -636,8 +637,7 @@
             <div class="task-row">
               <input type="checkbox" ${t.completed ? 'checked' : ''} onchange="toggleDailyTask('${t.id}')">
               <div class="task-main">
-                <div class="task-title">${escapeHtml(t.title)}</div>
-                ${badges.length ? `<div class="task-meta">${badges.join('')}</div>` : ''}
+                <div class="task-title">${escapeHtml(t.title)}</div>${badges.length ? `<div class="task-meta">${badges.join('')}</div>` : ''}
               </div>
               <button class="danger-text" onclick="deleteTask('dailyTasks', '${t.id}')">Delete</button>
             </div>
@@ -659,181 +659,4 @@
           <div class="task-row">
             <input type="checkbox" ${t.completed ? 'checked' : ''} onchange="togglePermanentTask('${t.id}')">
             <div class="task-main">
-              <div class="task-title">${escapeHtml(t.title)}</div>
-            </div>
-            <button class="danger-text" onclick="deleteTask('permanentTasks', '${t.id}')">Delete</button>
-          </div>
-          ${renderSubtasksHtml('permanentTasks', t)}
-        </div>
-      `).join('');
-    }
-
-    // --- Actions ---
-    window.toggleDailyTask = function(id) {
-      const t = state.dailyTasks.find(item => item.id === id);
-      if (!t) return;
-      t.completed = !t.completed;
-      if (t.completed) {
-        t.overdue = false;
-        if (t.accumulate) {
-          t.previousDue = t.currentDue;
-          t.currentDue = 0;
-        }
-      } else if (t.accumulate) {
-        t.currentDue = t.previousDue || t.dailyIncrement || 15;
-      }
-      t.lastResetDate = getTodayStr();
-      saveState();
-      render();
-    };
-
-    window.togglePermanentTask = function(id) {
-      const t = state.permanentTasks.find(item => item.id === id);
-      if (!t) return;
-      t.completed = !t.completed;
-      saveState();
-      render();
-    };
-
-    window.deleteTask = function(listName, id) {
-      state[listName] = state[listName].filter(item => item.id !== id);
-      saveState();
-      render();
-    };
-
-    window.addSubtask = function(event, listName, taskId) {
-      event.preventDefault();
-      const input = event.target.querySelector('input');
-      const title = input.value.trim();
-      if (!title) return;
-      const task = state[listName].find(item => item.id === taskId);
-      if (!task) return;
-      if (!Array.isArray(task.subtasks)) task.subtasks = [];
-      task.subtasks.push({ id: genId(), title, completed: false });
-      input.value = '';
-      saveState();
-      render();
-    };
-
-    window.toggleSubtask = function(listName, taskId, subtaskId) {
-      const task = state[listName].find(item => item.id === taskId);
-      if (!task || !task.subtasks) return;
-      const sub = task.subtasks.find(s => s.id === subtaskId);
-      if (!sub) return;
-      sub.completed = !sub.completed;
-      saveState();
-      render();
-    };
-
-    window.deleteSubtask = function(listName, taskId, subtaskId) {
-      const task = state[listName].find(item => item.id === taskId);
-      if (!task || !task.subtasks) return;
-      task.subtasks = task.subtasks.filter(s => s.id !== subtaskId);
-      saveState();
-      render();
-    };
-
-    // --- Form Listeners ---
-    const accumCheckbox = document.getElementById('dailyAccumulate');
-    const accumWrap = document.getElementById('accumIncrementWrap');
-    accumCheckbox.addEventListener('change', () => {
-      accumWrap.classList.toggle('active', accumCheckbox.checked);
-    });
-
-    document.getElementById('dailyForm').addEventListener('submit', e => {
-      e.preventDefault();
-      const input = document.getElementById('dailyTitle');
-      const title = input.value.trim();
-      if (!title) return;
-
-      const accumulate = accumCheckbox.checked;
-      const inc = Math.max(1, parseInt(document.getElementById('dailyIncrement').value, 10) || 15);
-
-      state.dailyTasks.push({
-        id: genId(),
-        title,
-        completed: false,
-        overdue: false,
-        lastResetDate: getTodayStr(),
-        accumulate,
-        dailyIncrement: inc,
-        currentDue: inc,
-        previousDue: inc,
-        subtasks: []
-      });
-
-      input.value = '';
-      accumCheckbox.checked = false;
-      accumWrap.classList.remove('active');
-      saveState();
-      render();
-    });
-
-    document.getElementById('permForm').addEventListener('submit', e => {
-      e.preventDefault();
-      const input = document.getElementById('permTitle');
-      const title = input.value.trim();
-      if (!title) return;
-
-      state.permanentTasks.push({
-        id: genId(),
-        title,
-        completed: false,
-        subtasks: []
-      });
-      input.value = '';
-      saveState();
-      render();
-    });
-
-    // --- Backup Export / Import ---
-    document.getElementById('exportBtn').addEventListener('click', () => {
-      const dataStr = JSON.stringify(state, null, 2);
-      const blob = new Blob([dataStr], { type: 'application/json' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `tasks-backup-${getTodayStr()}.json`;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      URL.revokeObjectURL(url);
-      showToast('Backup exported');
-    });
-
-    document.getElementById('importBtn').addEventListener('click', () => {
-      document.getElementById('importFile').click();
-    });
-
-    document.getElementById('importFile').addEventListener('change', e => {
-      const file = e.target.files[0];
-      if (!file) return;
-      const reader = new FileReader();
-      reader.onload = ev => {
-        try {
-          const imported = JSON.parse(ev.target.result);
-          if (!imported || typeof imported !== 'object') throw new Error('Invalid format');
-          state = migrateParsedState(imported);
-          runDailyRollover();
-          saveState();
-          render();
-          showToast('Backup imported successfully');
-        } catch (err) {
-          showToast('Error: Invalid JSON backup file');
-        }
-        e.target.value = '';
-      };
-      reader.readAsText(file);
-    });
-
-    runDailyRollover();
-    render();
-    document.addEventListener('visibilitychange', () => {
-      if (!document.hidden) {
-        runDailyRollover();
-        render();
-      }
-    });
-  </script>
-</body>
-</html>
+              <div class="task
