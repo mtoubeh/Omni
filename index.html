@@ -165,6 +165,12 @@
       margin-left: auto;
     }
 
+    .accum-details {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+    }
+
     .toggle-label {
       display: inline-flex;
       align-items: center;
@@ -357,12 +363,110 @@
     }
 
     @media (max-width: 480px) {
+      .section-header {
+        display: block;
+      }
+
+      .section-sub {
+        display: block;
+        margin-top: 3px;
+      }
+
+      .task-row {
+        display: grid;
+        grid-template-columns: 22px 26px minmax(0, 1fr) auto auto;
+        gap: 6px;
+      }
+
+      .task-row > input[type="checkbox"] {
+        grid-column: 1;
+        grid-row: 1;
+      }
+
+      .task-row > .task-drag-handle {
+        grid-column: 2;
+        grid-row: 1;
+      }
+
+      .task-row > .task-main {
+        grid-column: 3;
+        grid-row: 1;
+      }
+
+      .task-row > .accum-options-inline,
+      .subtask-row > .accum-options-inline {
+        display: contents;
+      }
+
+      .task-row .accum-options-inline > .toggle-label {
+        grid-column: 4;
+        grid-row: 1;
+      }
+
+      .task-row .accum-options-inline > .accum-details {
+        grid-column: 3 / -1;
+        grid-row: 2;
+        min-width: 0;
+      }
+
+      .task-row > .danger-text {
+        grid-column: -2;
+        grid-row: 1;
+      }
+
+      .subtasks-container {
+        padding-left: 16px;
+      }
+
+      .subtask-row {
+        display: grid;
+        grid-template-columns: 18px minmax(0, 1fr) auto auto;
+        gap: 6px;
+      }
+
+      .subtask-row > input[type="checkbox"] {
+        grid-column: 1;
+        grid-row: 1;
+      }
+
+      .subtask-row > .subtask-title {
+        grid-column: 2;
+        grid-row: 1;
+      }
+
+      .subtask-row .accum-options-inline > .toggle-label {
+        grid-column: 3;
+        grid-row: 1;
+      }
+
+      .subtask-row .accum-options-inline > .accum-details {
+        grid-column: 2 / -1;
+        grid-row: 2;
+        min-width: 0;
+      }
+
+      .subtask-row > .danger-text {
+        grid-column: -2;
+        grid-row: 1;
+      }
+
       .accum-options-inline {
-        gap: 5px;
+        gap: 0;
+        margin-left: 0;
       }
 
       .accum-options-inline .toggle-label span {
-        display: none;
+        font-size: 0;
+      }
+
+      .accum-options-inline .toggle-label span::after {
+        content: "Accumulate";
+        font-size: 0.72rem;
+        white-space: nowrap;
+      }
+
+      .accum-details {
+        flex-wrap: wrap;
       }
     }
 
@@ -667,12 +771,14 @@
             <input type="checkbox" aria-label="Accumulate missed quota" data-accumulate-toggle data-task-id="${escapeHtml(taskId)}" data-subtask-id="${escapeHtml(subtaskId)}" ${item.accumulate ? 'checked' : ''}>
             <span>Accumulate missed quota</span>
           </label>
-          <span class="accum-increment-wrap ${item.accumulate ? 'active' : ''}">
-            <label>Daily amount:
-              <input type="number" min="1" value="${inc}" data-accumulate-increment data-task-id="${escapeHtml(taskId)}" data-subtask-id="${escapeHtml(subtaskId)}">
-            </label>
-          </span>
-          ${item.accumulate ? `<span class="badge ${item.completed ? 'badge-done' : due > inc ? 'badge-overdue' : 'badge-due'}">${item.completed ? `0 due today (${inc} tomorrow)` : `${due} due today`}</span>` : ''}
+          <div class="accum-details">
+            <span class="accum-increment-wrap ${item.accumulate ? 'active' : ''}">
+              <label>Daily amount:
+                <input type="number" min="1" value="${inc}" data-accumulate-increment data-task-id="${escapeHtml(taskId)}" data-subtask-id="${escapeHtml(subtaskId)}">
+              </label>
+            </span>
+            ${item.accumulate ? `<span class="badge ${item.completed ? 'badge-done' : due > inc ? 'badge-overdue' : 'badge-due'}">${item.completed ? `0 due today (${inc} tomorrow)` : `${due} due today`}</span>` : ''}
+          </div>
         </div>
       `;
     }
