@@ -239,6 +239,16 @@
       color: var(--text-muted);
     }
 
+    .task-card.completed.editing .task-title,
+    .task-card.completed.editing .title-edit-form,
+    .task-card.completed.editing .title-edit-form * {
+      text-decoration: none;
+    }
+
+    .task-card.completed.editing .task-title {
+      color: var(--text);
+    }
+
     .task-row {
       display: grid;
       grid-template-columns: 22px 26px minmax(0, 1fr) auto auto auto;
@@ -346,10 +356,21 @@
 
     .task-card.editing > .task-row > .edit-text,
     .task-card.editing > .task-row > .danger-text,
+    .task-card.editing > .task-row > .accum-options-inline,
     .subtask-row.editing > .edit-text,
     .subtask-row.editing > .danger-text,
     .subtask-row.editing > .accum-options-inline {
       display: none;
+    }
+
+    .subtask-row.completed.editing .subtask-title,
+    .subtask-row.completed.editing .title-edit-form,
+    .subtask-row.completed.editing .title-edit-form * {
+      text-decoration: none;
+    }
+
+    .subtask-row.completed.editing .subtask-title {
+      color: var(--text);
     }
 
     .task-meta {
@@ -478,12 +499,12 @@
 
       .task-row > .danger-text {
         grid-column: 4;
-        grid-row: 2;
+        grid-row: 3;
       }
 
       .task-row > .edit-text {
         grid-column: 3;
-        grid-row: 2;
+        grid-row: 3;
         justify-self: end;
       }
 
@@ -523,13 +544,14 @@
       }
 
       .subtask-row > .danger-text {
-        grid-column: -1;
-        grid-row: 1;
+        grid-column: 3;
+        grid-row: 3;
       }
 
       .subtask-row > .edit-text {
-        grid-column: -2;
-        grid-row: 1;
+        grid-column: 2;
+        grid-row: 3;
+        justify-self: end;
       }
 
       .subtask-row.editing {
