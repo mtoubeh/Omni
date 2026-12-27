@@ -1,6 +1,6 @@
 {
-  "name": "Daily Task Manager",
-  "short_name": "Tasks",
+  "name": "Omni",
+  "short_name": "Omni",
   "start_url": "./index.html",
   "display": "standalone",
   "background_color": "#121212",
