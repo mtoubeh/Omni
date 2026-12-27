@@ -155,7 +155,6 @@
       align-items: center;
       gap: 10px;
       flex-wrap: wrap;
-      margin-bottom: 12px;
       font-size: 0.84rem;
       color: var(--text-muted);
     }
@@ -330,6 +329,19 @@
       font-size: 0.88rem;
     }
 
+    .subtask-item + .subtask-item {
+      margin-top: 6px;
+    }
+
+    .subtask-item .accum-options {
+      margin: 4px 0 0 26px;
+      font-size: 0.78rem;
+    }
+
+    .task-card > .accum-options {
+      margin: 8px 0 0 32px;
+    }
+
     .subtask-row input[type="checkbox"] {
       width: 18px;
       height: 18px;
@@ -428,16 +440,6 @@
       <input type="text" id="dailyTitle" placeholder="New daily task" required>
       <button type="submit" class="primary">Add</button>
     </form>
-    <div class="accum-options">
-      <label class="toggle-label">
-        <input type="checkbox" id="dailyAccumulate">
-        <span>Accumulate missed quota</span>
-      </label>
-      <span class="accum-increment-wrap" id="accumIncrementWrap">
-        <label for="dailyIncrement">Daily amount:</label>
-        <input type="number" id="dailyIncrement" min="1" value="15">
-      </span>
-    </div>
     <div class="task-list" id="dailyList"></div>
   </section>
 
@@ -508,7 +510,23 @@
         dailyIncrement: inc,
         currentDue: accumulate ? (typeof t.currentDue === 'number' ? t.currentDue : inc) : inc,
         previousDue: typeof t.previousDue === 'number' ? t.previousDue : inc,
-        subtasks: Array.isArray(t.subtasks) ? t.subtasks : []
+        subtasks: Array.isArray(t.subtasks) ? t.subtasks.map(s => normalizeDailySubtask(s, t.lastResetDate || t.lastCheckedDate || today)) : []
+      };
+    }
+
+    function normalizeDailySubtask(s, parentLastResetDate) {
+      const inc = Math.max(1, parseInt(s.dailyIncrement, 10) || 15);
+      const accumulate = Boolean(s.accumulate);
+      return {
+        ...s,
+        id: s.id || genId(),
+        title: s.title || 'Untitled',
+        completed: Boolean(s.completed),
+        lastResetDate: s.lastResetDate || parentLastResetDate,
+        accumulate,
+        dailyIncrement: inc,
+        currentDue: accumulate ? (typeof s.currentDue === 'number' ? s.currentDue : inc) : inc,
+        previousDue: typeof s.previousDue === 'number' ? s.previousDue : inc
       };
     }
 
@@ -563,30 +581,22 @@
       let changed = false;
 
       for (const t of state.dailyTasks) {
-        const lastReset = t.lastResetDate || today;
-        const diff = daysBetween(lastReset, today);
-
+        const diff = daysBetween(t.lastResetDate || today, today);
         if (diff > 0) {
-          if (t.accumulate) {
-            const inc = Math.max(1, parseInt(t.dailyIncrement, 10) || 15);
-            if (t.completed) {
-              t.currentDue = inc + (diff > 1 ? (diff - 1) * inc : 0);
-            } else {
-              t.currentDue = (typeof t.currentDue === 'number' ? t.currentDue : inc) + diff * inc;
-            }
-            t.previousDue = t.currentDue;
-          }
-
-          if (!t.completed || diff > 1) {
+          const wasCompleted = t.completed;
+          rolloverDailyItem(t, diff, today);
+          if (!wasCompleted || diff > 1) {
             t.overdue = true;
           }
-
-          t.completed = false;
-          if (Array.isArray(t.subtasks)) {
-            t.subtasks.forEach(s => { s.completed = false; });
-          }
-          t.lastResetDate = today;
           changed = true;
+        }
+
+        for (const subtask of t.subtasks || []) {
+          const subtaskDiff = daysBetween(subtask.lastResetDate || t.lastResetDate || today, today);
+          if (subtaskDiff > 0) {
+            rolloverDailyItem(subtask, subtaskDiff, today);
+            changed = true;
+          }
         }
       }
 
@@ -596,6 +606,20 @@
       }
 
       if (changed) saveState();
+    }
+
+    function rolloverDailyItem(item, diff, today) {
+      if (item.accumulate) {
+        const inc = Math.max(1, parseInt(item.dailyIncrement, 10) || 15);
+        if (item.completed) {
+          item.currentDue = inc + (diff > 1 ? (diff - 1) * inc : 0);
+        } else {
+          item.currentDue = (typeof item.currentDue === 'number' ? item.currentDue : inc) + diff * inc;
+        }
+        item.previousDue = item.currentDue;
+      }
+      item.completed = false;
+      item.lastResetDate = today;
     }
 
     function escapeHtml(str) {
@@ -608,10 +632,13 @@
 
     function renderSubtasksHtml(listName, task) {
       const subtasksHtml = (task.subtasks || []).map(s => `
-        <div class="subtask-row ${s.completed ? 'completed' : ''}">
-          <input type="checkbox" ${s.completed ? 'checked' : ''} onchange="toggleSubtask('${listName}', '${task.id}', '${s.id}')">
-          <span class="subtask-title">${escapeHtml(s.title)}</span>
-          <button class="danger-text" onclick="deleteSubtask('${listName}', '${task.id}', '${s.id}')">×</button>
+        <div class="subtask-item">
+          <div class="subtask-row ${s.completed ? 'completed' : ''}">
+            <input type="checkbox" ${s.completed ? 'checked' : ''} onchange="toggleSubtask('${listName}', '${task.id}', '${s.id}')">
+            <span class="subtask-title">${escapeHtml(s.title)}</span>
+            <button class="danger-text" onclick="deleteSubtask('${listName}', '${task.id}', '${s.id}')">×</button>
+          </div>
+          ${listName === 'dailyTasks' ? renderAccumulationOptions(s, task.id, s.id) : ''}
         </div>
       `).join('');
 
@@ -621,6 +648,25 @@
           <input type="text" placeholder="Add subtask..." required>
           <button type="submit">+</button>
         </form>
+      `;
+    }
+
+    function renderAccumulationOptions(item, taskId, subtaskId = '') {
+      const inc = item.dailyIncrement || 15;
+      const due = typeof item.currentDue === 'number' ? item.currentDue : inc;
+      return `
+        <div class="accum-options">
+          <label class="toggle-label">
+            <input type="checkbox" data-accumulate-toggle data-task-id="${escapeHtml(taskId)}" data-subtask-id="${escapeHtml(subtaskId)}" ${item.accumulate ? 'checked' : ''}>
+            <span>Accumulate missed quota</span>
+          </label>
+          <span class="accum-increment-wrap ${item.accumulate ? 'active' : ''}">
+            <label>Daily amount:
+              <input type="number" min="1" value="${inc}" data-accumulate-increment data-task-id="${escapeHtml(taskId)}" data-subtask-id="${escapeHtml(subtaskId)}">
+            </label>
+          </span>
+          ${item.accumulate ? `<span class="badge ${item.completed ? 'badge-done' : due > inc ? 'badge-overdue' : 'badge-due'}">${item.completed ? `0 due today (${inc} tomorrow)` : `${due} due today`}</span><span>+${inc}/day</span>` : ''}
+        </div>
       `;
     }
 
@@ -650,24 +696,6 @@
 
       list.innerHTML = state.dailyTasks.map(t => {
         const isOverdue = t.overdue && !t.completed;
-        const badges = [];
-
-        if (isOverdue) {
-          badges.push(`<span class="badge badge-overdue">Overdue</span>`);
-        }
-
-        if (t.accumulate) {
-          const inc = t.dailyIncrement || 15;
-          if (t.completed) {
-            badges.push(`<span class="badge badge-done">0 due today (${inc} tomorrow)</span>`);
-          } else {
-            const due = typeof t.currentDue === 'number' ? t.currentDue : inc;
-            const cls = due > inc ? 'badge-overdue' : 'badge-due';
-            badges.push(`<span class="badge ${cls}">${due} due today</span>`);
-          }
-          badges.push(`<span>+${inc}/day</span>`);
-        }
-
         return `
           <div class="task-card ${t.completed ? 'completed' : ''} ${isOverdue ? 'overdue' : ''}" data-task-id="${escapeHtml(t.id)}">
             <div class="task-row">
@@ -675,10 +703,11 @@
               ${renderTaskDragHandle()}
               <div class="task-main">
                 <div class="task-title">${escapeHtml(t.title)}</div>
-                ${badges.length ? `<div class="task-meta">${badges.join('')}</div>` : ''}
+                ${isOverdue ? '<div class="task-meta"><span class="badge badge-overdue">Overdue</span></div>' : ''}
               </div>
               <button class="danger-text" onclick="deleteTask('dailyTasks', '${t.id}')">Delete</button>
             </div>
+            ${renderAccumulationOptions(t, t.id)}
             ${renderSubtasksHtml('dailyTasks', t)}
           </div>
         `;
@@ -830,7 +859,17 @@
       const task = state[listName].find(item => item.id === taskId);
       if (!task) return;
       if (!Array.isArray(task.subtasks)) task.subtasks = [];
-      task.subtasks.push({ id: genId(), title, completed: false });
+      const subtask = { id: genId(), title, completed: false };
+      if (listName === 'dailyTasks') {
+        Object.assign(subtask, {
+          lastResetDate: getTodayStr(),
+          accumulate: false,
+          dailyIncrement: 15,
+          currentDue: 15,
+          previousDue: 15
+        });
+      }
+      task.subtasks.push(subtask);
       input.value = '';
       saveState();
       render();
@@ -842,6 +881,15 @@
       const sub = task.subtasks.find(s => s.id === subtaskId);
       if (!sub) return;
       sub.completed = !sub.completed;
+      if (listName === 'dailyTasks') {
+        if (sub.completed && sub.accumulate) {
+          sub.previousDue = sub.currentDue;
+          sub.currentDue = 0;
+        } else if (sub.accumulate) {
+          sub.currentDue = sub.previousDue || sub.dailyIncrement || 15;
+        }
+        sub.lastResetDate = getTodayStr();
+      }
       saveState();
       render();
     };
@@ -855,10 +903,29 @@
     };
 
     // --- Form Listeners ---
-    const accumCheckbox = document.getElementById('dailyAccumulate');
-    const accumWrap = document.getElementById('accumIncrementWrap');
-    accumCheckbox.addEventListener('change', () => {
-      accumWrap.classList.toggle('active', accumCheckbox.checked);
+    document.getElementById('dailyList').addEventListener('change', event => {
+      const input = event.target;
+      if (!input.matches('[data-accumulate-toggle], [data-accumulate-increment]')) return;
+      const task = state.dailyTasks.find(item => item.id === input.dataset.taskId);
+      if (!task) return;
+      const item = input.dataset.subtaskId
+        ? task.subtasks.find(subtask => subtask.id === input.dataset.subtaskId)
+        : task;
+      if (!item) return;
+
+      if (input.matches('[data-accumulate-toggle]')) {
+        item.accumulate = input.checked;
+        item.dailyIncrement = Math.max(1, parseInt(item.dailyIncrement, 10) || 15);
+        item.currentDue = item.accumulate ? (item.completed ? 0 : item.dailyIncrement) : item.dailyIncrement;
+        item.previousDue = item.dailyIncrement;
+        item.lastResetDate = getTodayStr();
+      } else {
+        item.dailyIncrement = Math.max(1, parseInt(input.value, 10) || 15);
+        item.currentDue = item.completed ? 0 : item.dailyIncrement;
+        item.previousDue = item.dailyIncrement;
+      }
+      saveState();
+      render();
     });
 
     document.getElementById('dailyForm').addEventListener('submit', e => {
@@ -867,25 +934,20 @@
       const title = input.value.trim();
       if (!title) return;
 
-      const accumulate = accumCheckbox.checked;
-      const inc = Math.max(1, parseInt(document.getElementById('dailyIncrement').value, 10) || 15);
-
       state.dailyTasks.push({
         id: genId(),
         title,
         completed: false,
         overdue: false,
         lastResetDate: getTodayStr(),
-        accumulate,
-        dailyIncrement: inc,
-        currentDue: inc,
-        previousDue: inc,
+        accumulate: false,
+        dailyIncrement: 15,
+        currentDue: 15,
+        previousDue: 15,
         subtasks: []
       });
 
       input.value = '';
-      accumCheckbox.checked = false;
-      accumWrap.classList.remove('active');
       saveState();
       render();
     });
