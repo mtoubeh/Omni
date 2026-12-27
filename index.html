@@ -99,6 +99,14 @@
       font-size: 0.8rem;
     }
 
+    button.edit-text {
+      color: var(--accent);
+      border-color: transparent;
+      background: transparent;
+      padding: 4px 8px;
+      font-size: 0.8rem;
+    }
+
     section {
       margin-bottom: 28px;
     }
@@ -294,6 +302,20 @@
       word-break: break-word;
     }
 
+    .title-edit {
+      padding: 0;
+      border: 0;
+      background: transparent;
+      color: inherit;
+      font: inherit;
+      text-align: left;
+      cursor: text;
+    }
+
+    .title-edit:hover {
+      color: var(--accent);
+    }
+
     .task-meta {
       display: flex;
       gap: 8px;
@@ -410,6 +432,11 @@
       }
 
       .task-row > .danger-text {
+        grid-column: -1;
+        grid-row: 1;
+      }
+
+      .task-row > .edit-text {
         grid-column: -2;
         grid-row: 1;
       }
@@ -446,6 +473,11 @@
       }
 
       .subtask-row > .danger-text {
+        grid-column: -1;
+        grid-row: 1;
+      }
+
+      .subtask-row > .edit-text {
         grid-column: -2;
         grid-row: 1;
       }
@@ -747,8 +779,9 @@
       const subtasksHtml = (task.subtasks || []).map(s => `
         <div class="subtask-row ${s.completed ? 'completed' : ''}">
           <input type="checkbox" ${s.completed ? 'checked' : ''} onchange="toggleSubtask('${listName}', '${task.id}', '${s.id}')">
-          <span class="subtask-title">${escapeHtml(s.title)}</span>
+          <span class="subtask-title"><button type="button" class="title-edit" onclick="editSubtask('${listName}', '${task.id}', '${s.id}')">${escapeHtml(s.title)}</button></span>
           ${listName === 'dailyTasks' ? renderAccumulationOptions(s, task.id, s.id) : ''}
+          <button class="edit-text" onclick="editSubtask('${listName}', '${task.id}', '${s.id}')">Edit</button>
           <button class="danger-text" onclick="deleteSubtask('${listName}', '${task.id}', '${s.id}')">×</button>
         </div>
       `).join('');
@@ -815,10 +848,11 @@
               <input type="checkbox" ${t.completed ? 'checked' : ''} onchange="toggleDailyTask('${t.id}')">
               ${renderTaskDragHandle()}
               <div class="task-main">
-                <div class="task-title">${escapeHtml(t.title)}</div>
+                <div class="task-title"><button type="button" class="title-edit" onclick="editTask('dailyTasks', '${t.id}')">${escapeHtml(t.title)}</button></div>
                 ${isOverdue ? '<div class="task-meta"><span class="badge badge-overdue">Overdue</span></div>' : ''}
               </div>
               ${t.subtasks.length === 0 ? renderAccumulationOptions(t, t.id) : ''}
+              <button class="edit-text" onclick="editTask('dailyTasks', '${t.id}')">Edit</button>
               <button class="danger-text" onclick="deleteTask('dailyTasks', '${t.id}')">Delete</button>
             </div>
             ${renderSubtasksHtml('dailyTasks', t)}
@@ -840,8 +874,9 @@
             <input type="checkbox" ${t.completed ? 'checked' : ''} onchange="togglePermanentTask('${t.id}')">
             ${renderTaskDragHandle()}
             <div class="task-main">
-              <div class="task-title">${escapeHtml(t.title)}</div>
+              <div class="task-title"><button type="button" class="title-edit" onclick="editTask('permanentTasks', '${t.id}')">${escapeHtml(t.title)}</button></div>
             </div>
+            <button class="edit-text" onclick="editTask('permanentTasks', '${t.id}')">Edit</button>
             <button class="danger-text" onclick="deleteTask('permanentTasks', '${t.id}')">Delete</button>
           </div>
           ${renderSubtasksHtml('permanentTasks', t)}
@@ -881,6 +916,24 @@
       saveState();
       render();
     };
+
+    window.editTask = function(listName, id) {
+      const task = state[listName].find(item => item.id === id);
+      if (!task) return;
+      const title = prompt('Edit task name', task.title);
+      if (title === null) return;
+      const trimmedTitle = title.trim();
+      if (!trimmedTitle) {
+        showToast('Task name cannot be empty');
+        return;
+      }
+      task.title = trimmedTitle;
+      saveState();
+      render();
+      showToast('Task renamed');
+    };
+
+    window.renameTask = window.editTask;
 
     function setupTaskReordering() {
       const lists = [
@@ -1015,6 +1068,26 @@
       saveState();
       render();
     };
+
+    window.editSubtask = function(listName, taskId, subtaskId) {
+      const task = state[listName].find(item => item.id === taskId);
+      if (!task || !task.subtasks) return;
+      const subtask = task.subtasks.find(s => s.id === subtaskId);
+      if (!subtask) return;
+      const title = prompt('Edit subtask name', subtask.title);
+      if (title === null) return;
+      const trimmedTitle = title.trim();
+      if (!trimmedTitle) {
+        showToast('Subtask name cannot be empty');
+        return;
+      }
+      subtask.title = trimmedTitle;
+      saveState();
+      render();
+      showToast('Subtask renamed');
+    };
+
+    window.renameSubtask = window.editSubtask;
 
     // --- Form Listeners ---
     document.getElementById('dailyList').addEventListener('change', event => {
