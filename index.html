@@ -154,9 +154,15 @@
       display: flex;
       align-items: center;
       gap: 10px;
-      flex-wrap: wrap;
+      flex-wrap: nowrap;
       font-size: 0.84rem;
       color: var(--text-muted);
+    }
+
+    .accum-options-inline {
+      flex: none;
+      gap: 7px;
+      margin-left: auto;
     }
 
     .toggle-label {
@@ -329,17 +335,8 @@
       font-size: 0.88rem;
     }
 
-    .subtask-item + .subtask-item {
-      margin-top: 6px;
-    }
-
-    .subtask-item .accum-options {
-      margin: 4px 0 0 26px;
+    .subtask-row .accum-options {
       font-size: 0.78rem;
-    }
-
-    .task-card > .accum-options {
-      margin: 8px 0 0 32px;
     }
 
     .subtask-row input[type="checkbox"] {
@@ -355,7 +352,18 @@
 
     .subtask-title {
       flex: 1;
+      min-width: 0;
       word-break: break-word;
+    }
+
+    @media (max-width: 480px) {
+      .accum-options-inline {
+        gap: 5px;
+      }
+
+      .accum-options-inline .toggle-label span {
+        display: none;
+      }
     }
 
     .subtask-row.completed .subtask-title {
@@ -499,7 +507,8 @@
 
     function normalizeDailyTask(t, today) {
       const inc = Math.max(1, parseInt(t.dailyIncrement, 10) || 15);
-      const accumulate = Boolean(t.accumulate);
+      const subtasks = Array.isArray(t.subtasks) ? t.subtasks : [];
+      const accumulate = Boolean(t.accumulate) && subtasks.length === 0;
       return {
         id: t.id || genId(),
         title: t.title || 'Untitled',
@@ -510,7 +519,7 @@
         dailyIncrement: inc,
         currentDue: accumulate ? (typeof t.currentDue === 'number' ? t.currentDue : inc) : inc,
         previousDue: typeof t.previousDue === 'number' ? t.previousDue : inc,
-        subtasks: Array.isArray(t.subtasks) ? t.subtasks.map(s => normalizeDailySubtask(s, t.lastResetDate || t.lastCheckedDate || today)) : []
+        subtasks: subtasks.map(s => normalizeDailySubtask(s, t.lastResetDate || t.lastCheckedDate || today))
       };
     }
 
@@ -632,13 +641,11 @@
 
     function renderSubtasksHtml(listName, task) {
       const subtasksHtml = (task.subtasks || []).map(s => `
-        <div class="subtask-item">
-          <div class="subtask-row ${s.completed ? 'completed' : ''}">
-            <input type="checkbox" ${s.completed ? 'checked' : ''} onchange="toggleSubtask('${listName}', '${task.id}', '${s.id}')">
-            <span class="subtask-title">${escapeHtml(s.title)}</span>
-            <button class="danger-text" onclick="deleteSubtask('${listName}', '${task.id}', '${s.id}')">×</button>
-          </div>
+        <div class="subtask-row ${s.completed ? 'completed' : ''}">
+          <input type="checkbox" ${s.completed ? 'checked' : ''} onchange="toggleSubtask('${listName}', '${task.id}', '${s.id}')">
+          <span class="subtask-title">${escapeHtml(s.title)}</span>
           ${listName === 'dailyTasks' ? renderAccumulationOptions(s, task.id, s.id) : ''}
+          <button class="danger-text" onclick="deleteSubtask('${listName}', '${task.id}', '${s.id}')">×</button>
         </div>
       `).join('');
 
@@ -655,9 +662,9 @@
       const inc = item.dailyIncrement || 15;
       const due = typeof item.currentDue === 'number' ? item.currentDue : inc;
       return `
-        <div class="accum-options">
+        <div class="accum-options accum-options-inline">
           <label class="toggle-label">
-            <input type="checkbox" data-accumulate-toggle data-task-id="${escapeHtml(taskId)}" data-subtask-id="${escapeHtml(subtaskId)}" ${item.accumulate ? 'checked' : ''}>
+            <input type="checkbox" aria-label="Accumulate missed quota" data-accumulate-toggle data-task-id="${escapeHtml(taskId)}" data-subtask-id="${escapeHtml(subtaskId)}" ${item.accumulate ? 'checked' : ''}>
             <span>Accumulate missed quota</span>
           </label>
           <span class="accum-increment-wrap ${item.accumulate ? 'active' : ''}">
@@ -665,7 +672,7 @@
               <input type="number" min="1" value="${inc}" data-accumulate-increment data-task-id="${escapeHtml(taskId)}" data-subtask-id="${escapeHtml(subtaskId)}">
             </label>
           </span>
-          ${item.accumulate ? `<span class="badge ${item.completed ? 'badge-done' : due > inc ? 'badge-overdue' : 'badge-due'}">${item.completed ? `0 due today (${inc} tomorrow)` : `${due} due today`}</span><span>+${inc}/day</span>` : ''}
+          ${item.accumulate ? `<span class="badge ${item.completed ? 'badge-done' : due > inc ? 'badge-overdue' : 'badge-due'}">${item.completed ? `0 due today (${inc} tomorrow)` : `${due} due today`}</span>` : ''}
         </div>
       `;
     }
@@ -705,9 +712,9 @@
                 <div class="task-title">${escapeHtml(t.title)}</div>
                 ${isOverdue ? '<div class="task-meta"><span class="badge badge-overdue">Overdue</span></div>' : ''}
               </div>
+              ${t.subtasks.length === 0 ? renderAccumulationOptions(t, t.id) : ''}
               <button class="danger-text" onclick="deleteTask('dailyTasks', '${t.id}')">Delete</button>
             </div>
-            ${renderAccumulationOptions(t, t.id)}
             ${renderSubtasksHtml('dailyTasks', t)}
           </div>
         `;
@@ -859,6 +866,7 @@
       const task = state[listName].find(item => item.id === taskId);
       if (!task) return;
       if (!Array.isArray(task.subtasks)) task.subtasks = [];
+      if (listName === 'dailyTasks') task.accumulate = false;
       const subtask = { id: genId(), title, completed: false };
       if (listName === 'dailyTasks') {
         Object.assign(subtask, {
