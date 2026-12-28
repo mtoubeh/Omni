@@ -124,10 +124,6 @@
       flex: none;
     }
 
-    .new-section-button {
-      margin-bottom: 20px;
-    }
-
     h2 {
       font-size: 1.05rem;
       font-weight: 600;
@@ -670,7 +666,10 @@
     </div>
   </header>
 
-  <button type="button" class="primary new-section-button" onclick="createSection()">+ New section</button>
+  <form class="add-form" id="createSectionForm">
+    <input type="text" id="sectionTitle" placeholder="New section" aria-label="New section name" required>
+    <button type="submit" class="primary">Add</button>
+  </form>
 
   <!-- Daily tasks reset at midnight; custom sections do not. -->
   <section>
@@ -828,13 +827,19 @@
       return undefined;
     }
 
-    window.createSection = function() {
-      const title = window.prompt('New section name:')?.trim();
-      if (!title) return;
+    document.getElementById('createSectionForm').addEventListener('submit', event => {
+      event.preventDefault();
+      const input = document.getElementById('sectionTitle');
+      const title = input.value.trim();
+      if (!title) {
+        showToast('Section name cannot be empty');
+        return;
+      }
       state.sections.push({ id: genId(), title, tasks: [] });
+      input.value = '';
       saveState();
       render();
-    };
+    });
 
     window.renameSection = function(id) {
       const section = state.sections.find(item => item.id === id);
