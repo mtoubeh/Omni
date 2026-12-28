@@ -118,6 +118,16 @@
       margin-bottom: 10px;
     }
 
+    .section-actions {
+      display: flex;
+      gap: 4px;
+      flex: none;
+    }
+
+    .new-section-button {
+      margin-bottom: 20px;
+    }
+
     h2 {
       font-size: 1.05rem;
       font-weight: 600;
@@ -660,10 +670,12 @@
     </div>
   </header>
 
-  <!-- 1. Daily Resetting Tasks (optional accumulation) -->
+  <button type="button" class="primary new-section-button" onclick="createSection()">+ New section</button>
+
+  <!-- Daily tasks reset at midnight; custom sections do not. -->
   <section>
     <div class="section-header">
-      <h2>Daily Resetting Tasks</h2>
+      <h2>Daily tasks</h2>
       <span class="section-sub">Unchecks at midnight; optional quota rollover · Drag the grip to reorder</span>
     </div>
     <form class="add-form" id="dailyForm">
@@ -673,18 +685,7 @@
     <div class="task-list" id="dailyList"></div>
   </section>
 
-  <!-- 2. Permanent Tasks -->
-  <section>
-    <div class="section-header">
-      <h2>Permanent Tasks</h2>
-      <span class="section-sub">Stays until checked off · Drag the grip to reorder</span>
-    </div>
-    <form class="add-form" id="permForm">
-      <input type="text" id="permTitle" placeholder="New one-off task..." required>
-      <button type="submit" class="primary">Add</button>
-    </form>
-    <div class="task-list" id="permList"></div>
-  </section>
+  <div id="customSections"></div>
 
   <div class="toast" id="toast"></div>
 
@@ -723,7 +724,7 @@
       return {
         lastOpenedDate: today,
         dailyTasks: [],
-        permanentTasks: []
+        sections: []
       };
     }
 
@@ -783,10 +784,22 @@
         }
       }
 
+      const sections = Array.isArray(parsed.sections) ? parsed.sections.map(section => ({
+        id: /^[\w-]+$/.test(section.id || '') ? section.id : genId(),
+        title: section.title || 'Untitled section',
+        tasks: Array.isArray(section.tasks) ? section.tasks : []
+      })) : [];
+      const permanentTasks = Array.isArray(parsed.permanentTasks) ? parsed.permanentTasks : [];
+      if (permanentTasks.length > 0) {
+        let id = 'migrated-permanent-tasks';
+        while (sections.some(section => section.id === id)) id = genId();
+        sections.push({ id, title: 'My Tasks', tasks: permanentTasks });
+      }
+
       return {
         lastOpenedDate: parsed.lastOpenedDate || today,
         dailyTasks: daily,
-        permanentTasks: Array.isArray(parsed.permanentTasks) ? parsed.permanentTasks : []
+        sections
       };
     }
 
@@ -806,6 +819,54 @@
     function saveState() {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
     }
+
+    function getTaskList(listName) {
+      if (listName === 'dailyTasks') return state.dailyTasks;
+      if (listName.startsWith('section:')) {
+        return state.sections.find(section => section.id === listName.slice(8))?.tasks;
+      }
+      return undefined;
+    }
+
+    window.createSection = function() {
+      const title = window.prompt('New section name:')?.trim();
+      if (!title) return;
+      state.sections.push({ id: genId(), title, tasks: [] });
+      saveState();
+      render();
+    };
+
+    window.renameSection = function(id) {
+      const section = state.sections.find(item => item.id === id);
+      if (!section) return;
+      const title = window.prompt('Rename section:', section.title)?.trim();
+      if (!title) return;
+      section.title = title;
+      saveState();
+      render();
+    };
+
+    window.deleteSection = function(id) {
+      const section = state.sections.find(item => item.id === id);
+      if (!section) return;
+      const taskCount = (section.tasks || []).length;
+      const detail = taskCount ? ` This will also delete ${taskCount} task${taskCount === 1 ? '' : 's'}.` : '';
+      if (!window.confirm(`Delete section "${section.title}"?${detail}`)) return;
+      state.sections = state.sections.filter(item => item.id !== id);
+      saveState();
+      render();
+    };
+
+    window.addSectionTask = function(event, listName) {
+      event.preventDefault();
+      const title = event.target.querySelector('input').value.trim();
+      if (!title) return;
+      const taskList = getTaskList(listName);
+      if (!taskList) return;
+      taskList.push({ id: genId(), title, completed: false, subtasks: [] });
+      saveState();
+      render();
+    };
 
     function runDailyRollover() {
       const today = getTodayStr();
@@ -916,13 +977,14 @@
       });
 
       renderDailyTasks();
-      renderPermanentTasks();
+      renderCustomSections();
+      setupTaskReordering();
     }
 
     function renderDailyTasks() {
       const list = document.getElementById('dailyList');
       if (state.dailyTasks.length === 0) {
-        list.innerHTML = `<div class="empty-state">No daily resetting tasks yet.</div>`;
+        list.innerHTML = `<div class="empty-state">No daily tasks yet.</div>`;
         return;
       }
 
@@ -947,27 +1009,40 @@
       }).join('');
     }
 
-    function renderPermanentTasks() {
-      const list = document.getElementById('permList');
-      if (state.permanentTasks.length === 0) {
-        list.innerHTML = `<div class="empty-state">No permanent tasks yet.</div>`;
-        return;
-      }
-
-      list.innerHTML = state.permanentTasks.map(t => `
-        <div class="task-card ${t.completed ? 'completed' : ''}" data-task-id="${escapeHtml(t.id)}">
-          <div class="task-row">
-            <input type="checkbox" ${t.completed ? 'checked' : ''} onchange="togglePermanentTask('${t.id}')">
-            ${renderTaskDragHandle()}
-            <div class="task-main">
-              <div class="task-title">${escapeHtml(t.title)}</div>
+    function renderCustomSections() {
+      document.getElementById('customSections').innerHTML = state.sections.map(section => {
+        const listName = `section:${section.id}`;
+        const tasks = section.tasks || [];
+        return `
+          <section>
+            <div class="section-header">
+              <h2>${escapeHtml(section.title)}</h2>
+              <div class="section-actions">
+                <button class="edit-text" onclick="renameSection('${section.id}')">Rename</button>
+                <button class="danger-text" onclick="deleteSection('${section.id}')">Delete</button>
+              </div>
             </div>
-            <button class="edit-text" onclick="editTask('permanentTasks', '${t.id}')">Edit</button>
-            <button class="danger-text" onclick="deleteTask('permanentTasks', '${t.id}')">Delete</button>
-          </div>
-          ${renderSubtasksHtml('permanentTasks', t)}
-        </div>
-      `).join('');
+            <form class="add-form" onsubmit="addSectionTask(event, '${listName}')">
+              <input type="text" placeholder="New task" aria-label="New task for ${escapeHtml(section.title)}" required>
+              <button type="submit" class="primary">Add</button>
+            </form>
+            <div class="task-list" data-list-name="${escapeHtml(listName)}">
+              ${tasks.length ? tasks.map(t => `
+                <div class="task-card ${t.completed ? 'completed' : ''}" data-task-id="${escapeHtml(t.id)}">
+                  <div class="task-row">
+                    <input type="checkbox" ${t.completed ? 'checked' : ''} onchange="toggleTask('${listName}', '${t.id}')">
+                    ${renderTaskDragHandle()}
+                    <div class="task-main"><div class="task-title">${escapeHtml(t.title)}</div></div>
+                    <button class="edit-text" onclick="editTask('${listName}', '${t.id}')">Edit</button>
+                    <button class="danger-text" onclick="deleteTask('${listName}', '${t.id}')">Delete</button>
+                  </div>
+                  ${renderSubtasksHtml(listName, t)}
+                </div>
+              `).join('') : '<div class="empty-state">No tasks yet.</div>'}
+            </div>
+          </section>
+        `;
+      }).join('');
     }
 
     function syncTaskCompletionFromSubtasks(listName, task) {
@@ -1012,17 +1087,19 @@
       render();
     };
 
-    window.togglePermanentTask = function(id) {
-      const t = state.permanentTasks.find(item => item.id === id);
+    window.toggleTask = function(listName, id) {
+      const taskList = getTaskList(listName);
+      const t = taskList?.find(item => item.id === id);
       if (!t) return;
       t.completed = !t.completed;
-      (t.subtasks || []).forEach(subtask => setSubtaskCompletion('permanentTasks', subtask, t.completed));
+      (t.subtasks || []).forEach(subtask => setSubtaskCompletion(listName, subtask, t.completed));
       saveState();
       render();
     };
 
     window.deleteTask = function(listName, id) {
-      const task = state[listName].find(item => item.id === id);
+      const taskList = getTaskList(listName);
+      const task = taskList?.find(item => item.id === id);
       if (!task) return;
       const subtaskCount = (task.subtasks || []).length;
       const detail = subtaskCount > 0
@@ -1030,13 +1107,18 @@
         : '';
       if (!window.confirm(`Delete "${task.title}"?${detail}`)) return;
 
-      state[listName] = state[listName].filter(item => item.id !== id);
+      const updatedTasks = taskList.filter(item => item.id !== id);
+      if (listName === 'dailyTasks') state.dailyTasks = updatedTasks;
+      else {
+        const section = state.sections.find(item => `section:${item.id}` === listName);
+        if (section) section.tasks = updatedTasks;
+      }
       saveState();
       render();
     };
 
     window.editTask = function(listName, id) {
-      const task = state[listName].find(item => item.id === id);
+      const task = getTaskList(listName)?.find(item => item.id === id);
       if (!task) return;
       const card = document.querySelector(`.task-card[data-task-id="${CSS.escape(id)}"]`);
       if (!card) return;
@@ -1057,7 +1139,7 @@
 
     window.saveTask = function(event, listName, id) {
       event.preventDefault();
-      const task = state[listName].find(item => item.id === id);
+      const task = getTaskList(listName)?.find(item => item.id === id);
       if (!task) return;
       const title = event.target.querySelector('input').value.trim();
       if (!title) {
@@ -1075,10 +1157,15 @@
     function setupTaskReordering() {
       const lists = [
         { element: document.getElementById('dailyList'), stateKey: 'dailyTasks' },
-        { element: document.getElementById('permList'), stateKey: 'permanentTasks' }
+        ...Array.from(document.querySelectorAll('#customSections .task-list'), element => ({
+          element,
+          stateKey: element.dataset.listName
+        }))
       ];
 
       for (const { element: list, stateKey } of lists) {
+        if (list.dataset.reorderingSetup) continue;
+        list.dataset.reorderingSetup = 'true';
         let drag = null;
 
         list.addEventListener('pointerdown', event => {
@@ -1136,15 +1223,21 @@
           card.classList.remove('drag-placeholder');
           if (!moved) return;
 
-          const tasksById = new Map(state[stateKey].map(task => [String(task.id), task]));
+          const taskList = getTaskList(stateKey);
+          if (!taskList) return;
+          const tasksById = new Map(taskList.map(task => [String(task.id), task]));
           const reorderedTasks = [...list.querySelectorAll(':scope > .task-card')]
             .map(taskCard => tasksById.get(taskCard.dataset.taskId));
-          if (reorderedTasks.length !== state[stateKey].length || reorderedTasks.includes(undefined)) {
+          if (reorderedTasks.length !== taskList.length || reorderedTasks.includes(undefined)) {
             render();
             return;
           }
 
-          state[stateKey] = reorderedTasks;
+          if (stateKey === 'dailyTasks') state.dailyTasks = reorderedTasks;
+          else {
+            const section = state.sections.find(item => `section:${item.id}` === stateKey);
+            if (section) section.tasks = reorderedTasks;
+          }
           saveState();
           render();
         };
@@ -1159,7 +1252,7 @@
       const input = event.target.querySelector('input');
       const title = input.value.trim();
       if (!title) return;
-      const task = state[listName].find(item => item.id === taskId);
+      const task = getTaskList(listName)?.find(item => item.id === taskId);
       if (!task) return;
       if (!Array.isArray(task.subtasks)) task.subtasks = [];
       if (listName === 'dailyTasks') task.accumulate = false;
@@ -1181,7 +1274,7 @@
     };
 
     window.toggleSubtask = function(listName, taskId, subtaskId) {
-      const task = state[listName].find(item => item.id === taskId);
+      const task = getTaskList(listName)?.find(item => item.id === taskId);
       if (!task || !task.subtasks) return;
       const sub = task.subtasks.find(s => s.id === subtaskId);
       if (!sub) return;
@@ -1192,7 +1285,7 @@
     };
 
     window.deleteSubtask = function(listName, taskId, subtaskId) {
-      const task = state[listName].find(item => item.id === taskId);
+      const task = getTaskList(listName)?.find(item => item.id === taskId);
       if (!task || !task.subtasks) return;
       const subtask = task.subtasks.find(s => s.id === subtaskId);
       if (!subtask) return;
@@ -1205,7 +1298,7 @@
     };
 
     window.editSubtask = function(listName, taskId, subtaskId) {
-      const task = state[listName].find(item => item.id === taskId);
+      const task = getTaskList(listName)?.find(item => item.id === taskId);
       if (!task || !task.subtasks) return;
       const subtask = task.subtasks.find(s => s.id === subtaskId);
       if (!subtask) return;
@@ -1228,7 +1321,7 @@
 
     window.saveSubtask = function(event, listName, taskId, subtaskId) {
       event.preventDefault();
-      const task = state[listName].find(item => item.id === taskId);
+      const task = getTaskList(listName)?.find(item => item.id === taskId);
       if (!task || !task.subtasks) return;
       const subtask = task.subtasks.find(s => s.id === subtaskId);
       if (!subtask) return;
@@ -1295,23 +1388,6 @@
       render();
     });
 
-    document.getElementById('permForm').addEventListener('submit', e => {
-      e.preventDefault();
-      const input = document.getElementById('permTitle');
-      const title = input.value.trim();
-      if (!title) return;
-
-      state.permanentTasks.push({
-        id: genId(),
-        title,
-        completed: false,
-        subtasks: []
-      });
-      input.value = '';
-      saveState();
-      render();
-    });
-
     // --- Backup Export / Import ---
     document.getElementById('exportBtn').addEventListener('click', () => {
       const dataStr = JSON.stringify(state, null, 2);
@@ -1352,7 +1428,6 @@
       reader.readAsText(file);
     });
 
-    setupTaskReordering();
     runDailyRollover();
     render();
     document.addEventListener('visibilitychange', () => {
