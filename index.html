@@ -979,11 +979,25 @@
       }
     }
 
+    function setSubtaskCompletion(listName, subtask, completed) {
+      if (subtask.completed === completed) return;
+      subtask.completed = completed;
+      if (listName !== 'dailyTasks') return;
+      if (completed && subtask.accumulate) {
+        subtask.previousDue = subtask.currentDue;
+        subtask.currentDue = 0;
+      } else if (subtask.accumulate) {
+        subtask.currentDue = subtask.previousDue || subtask.dailyIncrement || 15;
+      }
+      subtask.lastResetDate = getTodayStr();
+    }
+
     // --- Actions ---
     window.toggleDailyTask = function(id) {
       const t = state.dailyTasks.find(item => item.id === id);
       if (!t) return;
       t.completed = !t.completed;
+      (t.subtasks || []).forEach(subtask => setSubtaskCompletion('dailyTasks', subtask, t.completed));
       if (t.completed) {
         t.overdue = false;
         if (t.accumulate) {
@@ -1002,6 +1016,7 @@
       const t = state.permanentTasks.find(item => item.id === id);
       if (!t) return;
       t.completed = !t.completed;
+      (t.subtasks || []).forEach(subtask => setSubtaskCompletion('permanentTasks', subtask, t.completed));
       saveState();
       render();
     };
@@ -1170,16 +1185,7 @@
       if (!task || !task.subtasks) return;
       const sub = task.subtasks.find(s => s.id === subtaskId);
       if (!sub) return;
-      sub.completed = !sub.completed;
-      if (listName === 'dailyTasks') {
-        if (sub.completed && sub.accumulate) {
-          sub.previousDue = sub.currentDue;
-          sub.currentDue = 0;
-        } else if (sub.accumulate) {
-          sub.currentDue = sub.previousDue || sub.dailyIncrement || 15;
-        }
-        sub.lastResetDate = getTodayStr();
-      }
+      setSubtaskCompletion(listName, sub, !sub.completed);
       syncTaskCompletionFromSubtasks(listName, task);
       saveState();
       render();
