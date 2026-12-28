@@ -970,6 +970,15 @@
       `).join('');
     }
 
+    function syncTaskCompletionFromSubtasks(listName, task) {
+      if (!task.subtasks || task.subtasks.length === 0) return;
+      task.completed = task.subtasks.every(subtask => subtask.completed);
+      if (task.completed && listName === 'dailyTasks') {
+        task.overdue = false;
+        task.lastResetDate = getTodayStr();
+      }
+    }
+
     // --- Actions ---
     window.toggleDailyTask = function(id) {
       const t = state.dailyTasks.find(item => item.id === id);
@@ -1150,6 +1159,7 @@
         });
       }
       task.subtasks.push(subtask);
+      syncTaskCompletionFromSubtasks(listName, task);
       input.value = '';
       saveState();
       render();
@@ -1170,6 +1180,7 @@
         }
         sub.lastResetDate = getTodayStr();
       }
+      syncTaskCompletionFromSubtasks(listName, task);
       saveState();
       render();
     };
@@ -1182,6 +1193,7 @@
       if (!window.confirm(`Delete subtask "${subtask.title}"?`)) return;
 
       task.subtasks = task.subtasks.filter(s => s.id !== subtaskId);
+      syncTaskCompletionFromSubtasks(listName, task);
       saveState();
       render();
     };
