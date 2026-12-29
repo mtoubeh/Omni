@@ -979,7 +979,33 @@
       return `<button type="button" class="task-drag-handle" aria-label="Drag to reorder task" title="Drag to reorder">⠿</button>`;
     }
 
-    function render() {
+    function captureTaskPositions() {
+      return new Map(
+        Array.from(document.querySelectorAll('.task-list > .task-card'), card => {
+          const listName = card.parentElement.dataset.listName || 'dailyTasks';
+          return [`${listName}:${card.dataset.taskId}`, card.getBoundingClientRect().top];
+        })
+      );
+    }
+
+    function animateTaskMovement(previousPositions) {
+      if (!previousPositions || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+
+      for (const card of document.querySelectorAll('.task-list > .task-card')) {
+        const listName = card.parentElement.dataset.listName || 'dailyTasks';
+        const previousTop = previousPositions.get(`${listName}:${card.dataset.taskId}`);
+        if (previousTop === undefined) continue;
+
+        const offset = previousTop - card.getBoundingClientRect().top;
+        if (Math.abs(offset) < 1) continue;
+        card.animate(
+          [{ transform: `translateY(${offset}px)` }, { transform: 'translateY(0)' }],
+          { duration: 280, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' }
+        );
+      }
+    }
+
+    function render(previousTaskPositions = null) {
       const today = new Date();
       document.getElementById('todayDisplay').textContent = today.toLocaleDateString(undefined, {
         weekday: 'short',
@@ -991,6 +1017,7 @@
       renderDailyTasks();
       renderCustomSections();
       setupTaskReordering();
+      animateTaskMovement(previousTaskPositions);
     }
 
     function renderDailyTasks() {
@@ -1083,6 +1110,7 @@
     window.toggleDailyTask = function(id) {
       const t = state.dailyTasks.find(item => item.id === id);
       if (!t) return;
+      const previousTaskPositions = captureTaskPositions();
       t.completed = !t.completed;
       (t.subtasks || []).forEach(subtask => setSubtaskCompletion('dailyTasks', subtask, t.completed));
       if (t.completed) {
@@ -1096,17 +1124,18 @@
       }
       t.lastResetDate = getTodayStr();
       saveState();
-      render();
+      render(previousTaskPositions);
     };
 
     window.toggleTask = function(listName, id) {
       const taskList = getTaskList(listName);
       const t = taskList?.find(item => item.id === id);
       if (!t) return;
+      const previousTaskPositions = captureTaskPositions();
       t.completed = !t.completed;
       (t.subtasks || []).forEach(subtask => setSubtaskCompletion(listName, subtask, t.completed));
       saveState();
-      render();
+      render(previousTaskPositions);
     };
 
     window.deleteTask = function(listName, id) {
@@ -1290,10 +1319,11 @@
       if (!task || !task.subtasks) return;
       const sub = task.subtasks.find(s => s.id === subtaskId);
       if (!sub) return;
+      const previousTaskPositions = captureTaskPositions();
       setSubtaskCompletion(listName, sub, !sub.completed);
       syncTaskCompletionFromSubtasks(listName, task);
       saveState();
-      render();
+      render(previousTaskPositions);
     };
 
     window.deleteSubtask = function(listName, taskId, subtaskId) {
