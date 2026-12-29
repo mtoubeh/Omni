@@ -827,6 +827,13 @@
       return undefined;
     }
 
+    function tasksWithCompletedAtBottom(tasks) {
+      return [
+        ...tasks.filter(task => !task.completed),
+        ...tasks.filter(task => task.completed)
+      ];
+    }
+
     document.getElementById('createSectionForm').addEventListener('submit', event => {
       event.preventDefault();
       const input = document.getElementById('sectionTitle');
@@ -993,7 +1000,7 @@
         return;
       }
 
-      list.innerHTML = state.dailyTasks.map(t => {
+      list.innerHTML = tasksWithCompletedAtBottom(state.dailyTasks).map(t => {
         const isOverdue = t.overdue && !t.completed;
         return `
           <div class="task-card ${t.completed ? 'completed' : ''} ${isOverdue ? 'overdue' : ''}" data-task-id="${escapeHtml(t.id)}">
@@ -1032,7 +1039,7 @@
               <button type="submit" class="primary">Add</button>
             </form>
             <div class="task-list" data-list-name="${escapeHtml(listName)}">
-              ${tasks.length ? tasks.map(t => `
+              ${tasks.length ? tasksWithCompletedAtBottom(tasks).map(t => `
                 <div class="task-card ${t.completed ? 'completed' : ''}" data-task-id="${escapeHtml(t.id)}">
                   <div class="task-row">
                     <input type="checkbox" ${t.completed ? 'checked' : ''} onchange="toggleTask('${listName}', '${t.id}')">
